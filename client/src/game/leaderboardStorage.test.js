@@ -53,7 +53,12 @@ test("loadPersistedSession drops invalid rows and normalizes names", () => {
             entries: [
                 { score: 10, name: "  bob  ", at: "2025-01-01T10:00:00.000Z" },
                 { score: "nope", name: "X", at: "2025-01-01T11:00:00.000Z" },
+                { score: null, name: "NullScore", at: "2025-01-01T11:10:00.000Z" },
+                { score: false, name: "FalseScore", at: "2025-01-01T11:20:00.000Z" },
+                { score: "", name: "EmptyScore", at: "2025-01-01T11:30:00.000Z" },
                 { score: 5, name: "", at: "2025-01-01T12:00:00.000Z" },
+                { score: 7, name: "BadAt", at: "not-a-date" },
+                { score: 9, name: "EmptyAt", at: "   " },
                 null,
             ],
             bestScore: 3,

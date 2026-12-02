@@ -87,6 +87,41 @@ test("recordFinish does not mutate the prior entries array", () => {
     assert.deepEqual(prior, snapshot);
 });
 
+test("recordFinish rejects non-number, non-finite, or negative scores", () => {
+    const at = "2025-01-01T12:00:00.000Z";
+    const prior = recordFinish(emptyLeaderboard(), { score: 10, name: "Keep", at });
+    for (const score of [
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        -1,
+        "nope",
+        "10",
+        undefined,
+        null,
+        false,
+        "",
+        true,
+    ]) {
+        assert.equal(recordFinish(prior, { score, name: "Bad", at }), prior);
+        assert.deepEqual(recordFinish(emptyLeaderboard(), { score, name: "Bad", at }), []);
+    }
+    assert.deepEqual(recordFinish(emptyLeaderboard(), { score: 0, name: "Zero", at }), [
+        { score: 0, name: "Zero", at },
+    ]);
+});
+
+test("recordFinish rejects non-parseable at", () => {
+    const prior = recordFinish(emptyLeaderboard(), {
+        score: 10,
+        name: "Keep",
+        at: "2025-01-01T12:00:00.000Z",
+    });
+    for (const at of [null, undefined, "", "   ", "not-a-date", 123]) {
+        assert.equal(recordFinish(prior, { score: 99, name: "Bad", at }), prior);
+        assert.deepEqual(recordFinish(emptyLeaderboard(), { score: 99, name: "Bad", at }), []);
+    }
+});
+
 test("topN sorts and truncates without mutating input", () => {
     const rows = [
         { score: 1, name: "a", at: "2025-01-01T12:00:00.000Z" },

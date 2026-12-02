@@ -1,7 +1,8 @@
 import {
-    DEFAULT_PLAYER_NAME,
     emptyLeaderboard,
     normalizeName,
+    sanitizeAt,
+    sanitizeScore,
     topN,
 } from "./leaderboard.js";
 
@@ -19,12 +20,9 @@ function sanitizeEntry(row) {
     if (!row || typeof row !== "object") {
         return null;
     }
-    const score = Number(row.score);
-    if (!Number.isFinite(score) || score < 0) {
-        return null;
-    }
-    const at = typeof row.at === "string" && row.at ? row.at : null;
-    if (!at) {
+    const score = sanitizeScore(row.score);
+    const at = sanitizeAt(row.at);
+    if (score === null || at === null) {
         return null;
     }
     return {
@@ -83,5 +81,3 @@ export function savePersistedSession(
         // Private mode / quota — leave in-memory state alone.
     }
 }
-
-export { DEFAULT_PLAYER_NAME };
