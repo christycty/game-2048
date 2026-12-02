@@ -152,4 +152,4 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 
 ## Not built yet
 
-There is no undo and no cross-reload or server-backed leaderboard. The client does not surface `source` beyond treating `"fallback"` as an error.
+There is no undo and no server-backed or cross-device leaderboard (device-local `localStorage` top scores / BEST / name only). The client does not surface `source` beyond treating `"fallback"` as an error.
