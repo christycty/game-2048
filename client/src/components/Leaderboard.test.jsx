@@ -1,0 +1,45 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import Leaderboard, { EMPTY_COPY } from "./Leaderboard.jsx";
+
+afterEach(cleanup);
+
+test("shows empty state when there are no entries", () => {
+    render(<Leaderboard entries={[]} />);
+    expect(screen.getByText(EMPTY_COPY)).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+});
+
+test("shows rank, name, and score in score order", () => {
+    const entries = [
+        { score: 500, name: "Top", at: "2025-01-01T10:00:00.000Z" },
+        { score: 120, name: "Mid", at: "2025-01-01T11:00:00.000Z" },
+        { score: 40, name: "Low", at: "2025-01-01T12:00:00.000Z" },
+    ];
+    render(<Leaderboard entries={entries} />);
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain("1");
+    expect(rows[0].textContent).toContain("Top");
+    expect(rows[0].textContent).toContain("500");
+    expect(rows[1].textContent).toContain("2");
+    expect(rows[1].textContent).toContain("Mid");
+    expect(rows[2].textContent).toContain("3");
+    expect(rows[2].textContent).toContain("Low");
+});
+
+test("toggle sets aria-expanded and hides or shows the panel", () => {
+    render(<Leaderboard entries={[]} />);
+    const toggle = screen.getByRole("button", { name: "Leaderboard" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(EMPTY_COPY)).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(EMPTY_COPY)).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(EMPTY_COPY)).toBeTruthy();
+});
