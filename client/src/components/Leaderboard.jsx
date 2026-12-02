@@ -1,10 +1,12 @@
 import { useState } from "react";
 import "./Leaderboard.css";
 
-const EMPTY_COPY = "No finished games yet. Win or lose to record a score.";
-
 function Leaderboard({ entries }) {
     const [expanded, setExpanded] = useState(true);
+
+    if (entries.length === 0) {
+        return null;
+    }
 
     return (
         <section className="leaderboard" aria-label="Session leaderboard">
@@ -15,28 +17,23 @@ function Leaderboard({ entries }) {
                 aria-controls="leaderboard-panel"
                 onClick={() => setExpanded((open) => !open)}
             >
-                Leaderboard
+                <span className="leaderboard-toggle-label">Session scores</span>
+                <span className="leaderboard-chevron" aria-hidden="true">
+                    {expanded ? "▾" : "▸"}
+                </span>
             </button>
             {expanded && (
-                <div className="leaderboard-panel" id="leaderboard-panel">
-                    {entries.length === 0 ? (
-                        <p className="leaderboard-empty">{EMPTY_COPY}</p>
-                    ) : (
-                        <ol className="leaderboard-list">
-                            {entries.map((row, index) => (
-                                <li key={`${row.at}-${row.score}-${index}`} className="leaderboard-row">
-                                    <span className="leaderboard-rank">{index + 1}</span>
-                                    <span className="leaderboard-name">{row.name}</span>
-                                    <span className="leaderboard-score">{row.score}</span>
-                                </li>
-                            ))}
-                        </ol>
-                    )}
-                </div>
+                <ol className="leaderboard-list" id="leaderboard-panel">
+                    {entries.map((row, index) => (
+                        <li key={`${row.at}-${row.score}-${index}`} className="leaderboard-row">
+                            <span className="leaderboard-rank">{index + 1}</span>
+                            <span className="leaderboard-score">{row.score}</span>
+                        </li>
+                    ))}
+                </ol>
             )}
         </section>
     );
 }
 
 export default Leaderboard;
-export { EMPTY_COPY };

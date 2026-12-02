@@ -2760,12 +2760,11 @@ test("fallback retry budget resets after a successful move and after New Game", 
 function leaderboardRows() {
     return [...document.querySelectorAll(".leaderboard-row")].map((row) => ({
         rank: row.querySelector(".leaderboard-rank")?.textContent,
-        name: row.querySelector(".leaderboard-name")?.textContent,
         score: row.querySelector(".leaderboard-score")?.textContent,
     }));
 }
 
-test("a finished loss records a leaderboard row with the default name", () => {
+test("a finished loss records a leaderboard row", () => {
     const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
     applyMove.mockReturnValue({
         moved: true,
@@ -2783,10 +2782,10 @@ test("a finished loss records a leaderboard row with the default name", () => {
     });
 
     expect(screen.getByText("Game over")).toBeTruthy();
-    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "4" }]);
+    expect(leaderboardRows()).toEqual([{ rank: "1", score: "4" }]);
 });
 
-test("a finished win records a leaderboard row with the default name", () => {
+test("a finished win records a leaderboard row", () => {
     const resolved = [{ id: 1, row: 0, col: 0, value: 2048 }];
     applyMove.mockReturnValue({
         moved: true,
@@ -2804,7 +2803,7 @@ test("a finished win records a leaderboard row with the default name", () => {
     });
 
     expect(screen.getByText("You win!")).toBeTruthy();
-    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "2048" }]);
+    expect(leaderboardRows()).toEqual([{ rank: "1", score: "2048" }]);
 });
 
 test("a second finish ranks higher scores above lower scores", () => {
@@ -2834,13 +2833,10 @@ test("a second finish ranks higher scores above lower scores", () => {
     act(() => {
         vi.advanceTimersByTime(SETTLE_MS);
     });
-    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "4" }]);
+    expect(leaderboardRows()).toEqual([{ rank: "1", score: "4" }]);
     expect(scoreValue("BEST")).toBe("4");
 
     fireEvent.click(screen.getByRole("button", { name: "New Game" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name for next finish" }), {
-        target: { value: "Ada" },
-    });
     press("ArrowLeft");
     act(() => {
         vi.advanceTimersByTime(SETTLE_MS);
@@ -2848,8 +2844,8 @@ test("a second finish ranks higher scores above lower scores", () => {
 
     expect(scoreValue("BEST")).toBe("100");
     expect(leaderboardRows()).toEqual([
-        { rank: "1", name: "Ada", score: "100" },
-        { rank: "2", name: "Player", score: "4" },
+        { rank: "1", score: "100" },
+        { rank: "2", score: "4" },
     ]);
 });
 
@@ -2882,7 +2878,7 @@ test("new game keeps leaderboard rows", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "New Game" }));
     expect(screen.queryByText("Game over")).toBeNull();
-    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "12" }]);
+    expect(leaderboardRows()).toEqual([{ rank: "1", score: "12" }]);
 });
 
 test("remount clears the session leaderboard", () => {
@@ -2905,6 +2901,6 @@ test("remount clears the session leaderboard", () => {
 
     unmount();
     render(<App />);
-    expect(screen.getByText("No finished games yet. Win or lose to record a score.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Session scores/i })).toBeNull();
     expect(document.querySelectorAll(".leaderboard-row")).toHaveLength(0);
 });

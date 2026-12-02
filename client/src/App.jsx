@@ -4,18 +4,13 @@ import ScoreCard from "./components/ScoreCard";
 import ActionPanel from "./components/ActionPanel";
 import Leaderboard from "./components/Leaderboard";
 import { createInitialTiles, hasMoves } from "./game/game";
-import {
-    emptyLeaderboard,
-    MAX_PLAYER_NAME_LENGTH,
-    recordFinish,
-} from "./game/leaderboard";
+import { emptyLeaderboard, recordFinish } from "./game/leaderboard";
 import { useAutoPlayController } from "./hooks/useAutoPlayController";
 import { useKeyboardMoves } from "./hooks/useKeyboardMoves";
 import { useMoveController } from "./hooks/useMoveController";
 import { useSuggestSession } from "./hooks/useSuggestSession";
 import { HINT_SUGGEST_FAILED } from "./suggest/suggestHints";
 import "./App.css";
-import "./components/Leaderboard.css";
 
 function App() {
     const [gameId, setGameId] = useState(0);
@@ -30,7 +25,6 @@ function App() {
     const [pendingMove, setPendingMove] = useState(null);
     const [hint, setHint] = useState(null);
     const [leaderboardEntries, setLeaderboardEntries] = useState(emptyLeaderboard);
-    const [playerName, setPlayerName] = useState("");
 
     // Shared refs: keyboard + async suggest/move/auto read these; hooks assign the cross-call slots.
     const tilesRef = useRef(tiles);
@@ -77,7 +71,6 @@ function App() {
         setLeaderboardEntries((entries) =>
             recordFinish(entries, {
                 score,
-                name: playerName,
                 at: new Date().toISOString(),
             }),
         );
@@ -188,17 +181,6 @@ function App() {
                 canApplySuggestion={canApplySuggestion}
                 hint={hint}
             ></ActionPanel>
-            <label className="leaderboard-name-field">
-                <span className="leaderboard-name-label">Name for next finish</span>
-                <input
-                    type="text"
-                    className="leaderboard-name-input"
-                    value={playerName}
-                    maxLength={MAX_PLAYER_NAME_LENGTH}
-                    onChange={(event) => setPlayerName(event.target.value)}
-                    aria-label="Name for next finish"
-                />
-            </label>
             <Leaderboard entries={leaderboardEntries}></Leaderboard>
         </div>
     );

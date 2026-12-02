@@ -39,11 +39,11 @@ Help on the page explains arrow keys or swipe, AI preview (Expectimax without se
 ## Session leaderboard
 
 - **Scope:** Up to **10** rows for **this page load** only (React state; a full reload clears the list, same as BEST). No server API, accounts, or cloud persistence.
-- **Row:** Final **score** for a finished run, a short **name** (session-level input, max 12 characters trimmed; empty defaults to **Player**), and an **ISO timestamp** when the run was recorded. Tied scores sort above lower scores; same score ranks earlier finish above later finish.
+- **Row:** Final **score** for a finished run and an **ISO timestamp** when recorded (domain may store a default name; v1 UI does not show or collect names). Tied scores sort above lower scores; same score ranks earlier finish above later finish.
 - **When to record:** Once per finished run, when win or loss **settles** (same moment score is final for that run)—not on every move and not when starting New Game mid-run.
 - **Dedup:** Each finished run adds one row (even when scores tie).
-- **New Game** clears the board and current score but **does not** clear leaderboard rows or the session name input.
-- **UI:** Collapsible **Leaderboard** below the action panel: rank, name, score; empty state when no finishes yet; toggle exposes `aria-expanded`.
+- **New Game** clears the board and current score but **does not** clear leaderboard rows.
+- **UI:** Quiet **Session scores** disclosure below the action panel (text + chevron, not a primary CTA); **hidden until the first finish**; rank + score; toggle exposes `aria-expanded`.
 
 ## AI suggestions
 
@@ -99,7 +99,7 @@ A release matches this product when:
 
 - A new visitor can start a game, move with keys or swipe, see score update, win or lose, and start over without confusion.
 - Best score survives New Game within the same page load and resets on full reload.
-- After a win or loss settles, the finished run appears in the session leaderboard (score and name); New Game keeps prior rows; a full reload clears the list; at most 10 rows, ranked by score.
+- After a win or loss settles, the finished run appears in the session leaderboard (score); New Game keeps prior rows; a full reload clears the list; at most 10 rows, ranked by score.
 - The player can request an LLM or Expectimax suggestion, read the reason when one is returned, confirm with **Play**, and see that move applied like any other move.
 - The player can start **Auto Play** in the selected mode, watch usable suggestions apply in a loop, and stop with **Stop**, New Game, a manual move, win or loss, or a failed suggestion. Abort / server cancel during Thinking ends the loop without a failure hint.
 - A failed or unusable suggestion leaves the board unchanged and shows a clear failure message (including a distinct rate-limit message). Abort is silent (not a failure message).

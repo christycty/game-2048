@@ -25,7 +25,7 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | Path | Role |
 |---|---|
 | `public/favicon.svg` | `2048` SVG tab icon served at `/favicon.svg`. |
-| `src/App.jsx` | Score, best score, session leaderboard state and player name, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `Leaderboard`; owns `startGame` (delegating to hook reset helpers), `recordFinish` on game settle, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
+| `src/App.jsx` | Score, best score, session leaderboard state, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `Leaderboard`; owns `startGame` (delegating to hook reset helpers), `recordFinish` on game settle, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
 | `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`). |
 | `src/hooks/useSuggestSession.js` | `/suggest` fetch, suggest token + abort, capacity-429 / fallback retries, beacon gate, `handleSuggest`, `resetSuggestSession`, and unmount abort/timer cleanup. |
 | `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, optional `onGameFinish({ score })` once when win/loss settles, `resetMoves`, and unmount timer cleanup. |
@@ -39,7 +39,7 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | `src/components/Board.jsx` | Cells, sliding tiles, win / game-over overlays, pointer gestures. |
 | `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST. |
 | `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm. |
-| `src/components/Leaderboard.jsx` | Collapsible session top-10 list (rank, name, score); empty state; `aria-expanded` on toggle. Rendered below `ActionPanel`. |
+| `src/components/Leaderboard.jsx` | Quiet session top-10 disclosure (rank, score); hidden until first finish; `aria-expanded` on toggle. Rendered below `ActionPanel`. |
 
 ## What the player sees
 
@@ -58,7 +58,7 @@ Bottom of the page:
 - A status line under the modes shows the result or an error. During Auto Play the latest hint stays visible through the slide and through the next Thinking request.
 - **Play {Direction}** appears only after a usable suggestion when Auto Play is off. The move is not applied until the player presses it.
 
-Below the action panel, a collapsible **Leaderboard** lists up to the top **10** finished runs this page session (rank, name, score). A session-level name field (max 12 characters; empty → **Player**) applies to the next finish and is not cleared on **New Game**. Rows are recorded when win or loss settles via `useMoveController` → `onGameFinish`; **New Game** does not remove prior rows. A full reload clears the list (React state only—no `localStorage` or API).
+Below the action panel, a quiet **Session scores** disclosure lists up to the top **10** finished runs this page session (rank, score). It stays hidden until the first finish. Rows are recorded when win or loss settles via `useMoveController` → `onGameFinish`; **New Game** does not remove prior rows. A full reload clears the list (React state only—no `localStorage` or API).
 
 Best score lives in component state for the page session. A reload clears it. New Game clears the current score and the board, and keeps the best score and leaderboard rows. It also clears any pending suggestion and stops Auto Play.
 
