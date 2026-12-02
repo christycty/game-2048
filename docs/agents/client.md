@@ -26,12 +26,12 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 |---|---|
 | `public/favicon.svg` | `2048` SVG tab icon served at `/favicon.svg`. |
 | `src/App.jsx` | Score, best score, player name, top-scores state (hydrated from `localStorage`), tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `ScoreCard` / `Leaderboard`; owns `startGame`, `recordFinish` on settle, persist-on-change, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
-| `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`). |
+| `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`); no-ops when focus is `input` / `textarea` / `select` / `contentEditable`. |
 | `src/hooks/useSuggestSession.js` | `/suggest` fetch, suggest token + abort, capacity-429 / fallback retries, beacon gate, `handleSuggest`, `resetSuggestSession`, and unmount abort/timer cleanup. |
 | `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, optional `onGameFinish({ score })` once when win/loss settles, `resetMoves`, and unmount timer cleanup. |
 | `src/hooks/useAutoPlayController.js` | Auto Play loop toggle/stop, `autoApplyingRef`, `resetAutoPlay`, shared failed-apply exit, busy release on Stop, and unmount cleanup. |
 | `src/game/game.js` | Board rules. Pure functions. No DOM. Includes `tilesToBoard` for the API. |
-| `src/game/leaderboard.js` | Top-score helpers: `emptyLeaderboard`, `recordFinish`, `topN`, `normalizeName` (sort, cap at 10). Pure; no DOM. |
+| `src/game/leaderboard.js` | Top-score helpers: `emptyLeaderboard`, `recordFinish`, `topN`, `normalizeName`, `sanitizeScore`, `sanitizeAt` (sort, cap at 10). Pure; no DOM. |
 | `src/game/leaderboardStorage.js` | `localStorage` load/save for entries + bestScore + playerName; corrupt/quota → safe defaults / no throw. |
 | `src/game/swipe.js` | Turns a pointer delta into a direction. |
 | `src/suggest/api.js` | `POST /suggest` with W3C `traceparent` and optional `AbortSignal`; beacons fail / spend `rate_limit` / capacity `model_busy` to `/client-events` unless `shouldReportOutcome` is false (stale token). Classifies 429 via `classifySuggestLimit` (`X-Suggest-Limit` `capacity` / `spend` first, then `detail` fallback) onto `SuggestError.limitReason`. Abort / HTTP `499` beacons `cancel` (not fail) and throws `AbortError`. Throws `SuggestError` on network, HTTP, or unusable body. |
@@ -65,7 +65,7 @@ New Game clears the current score and the board, and keeps BEST, top-score rows,
 
 ## A move
 
-`useKeyboardMoves` binds arrow keys once (`{ onMove }`, mirrored into a ref so the listener stays stable). The board reports swipes through the same `handleMove` from `useMoveController`. Both paths are ignored while a slide is in progress or the game is won or lost. A direction that does not change the board returns `false` immediately and leaves `busy` untouched (any active gap, retry wait, or in-flight suggest keeps its hold), so the next input is accepted without dropping loop state.
+`useKeyboardMoves` binds arrow keys once (`{ onMove }`, mirrored into a ref so the listener stays stable). Arrow keys no-op when focus is an `input`, `textarea`, `select`, or `contentEditable` target (so caret / select still use arrows in the Name field). The board reports swipes through the same `handleMove` from `useMoveController`. Both paths are ignored while a slide is in progress or the game is won or lost. A direction that does not change the board returns `false` immediately and leaves `busy` untouched (any active gap, retry wait, or in-flight suggest keeps its hold), so the next input is accepted without dropping loop state.
 
 `applyMove` returns two boards:
 
@@ -141,7 +141,9 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 ## Tests
 
 - `src/game/game.test.js` covers the deal, ids, slides, single merges, blocked moves, spawn timing, win, loss, and `tilesToBoard`.
-- `src/game/leaderboard.test.js` covers empty list, insert order, ties, name trim/default, cap at 10, and immutability of the prior entries array.
+- `src/game/leaderboard.test.js` covers empty list, insert order, ties, name trim/default, score sanitize (non-number / non-finite / negative), non-parseable `at` reject, cap at 10, and immutability of the prior entries array.
+- `src/game/leaderboardStorage.test.js` covers corrupt/missing defaults, round-trip, invalid-row drop (incl. non-number scores that would coerce to 0, and non-parseable `at`), blank name kept blank, and quota no-throw.
+- `src/components/Leaderboard.test.jsx` covers empty hide, ranks with names, toggle `aria-expanded`, and collapsed panel staying mounted with `hidden`.
 - `src/game/swipe.test.js` covers the threshold and axis choice (asserts via shared `SWIPE_THRESHOLD`).
 - `src/suggest/api.test.js` covers same-origin `/suggest` + `traceparent`, success body, `SuggestError` statuses including spend vs capacity 429 classification, fail/rate_limit/model_busy beacons, skipping those when `shouldReportOutcome` is false, re-checking that gate after the suggest await, abort paths beaconing `cancel` (including during `json()`, HTTP `499`, aborted-but-resolved, and when `shouldReportOutcome` is false), and preserving `AbortError`.
 - `src/suggest/trace.test.js` covers W3C `traceparent` shape and retry when `getRandomValues` returns all zeros.

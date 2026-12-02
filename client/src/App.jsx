@@ -55,6 +55,11 @@ function App() {
         });
     }, [leaderboardEntries, bestScore, playerName]);
 
+    // Trim so controlled state matches what storage persists; keep blank as "" (not "Player").
+    function handlePlayerNameChange(value) {
+        setPlayerName(typeof value === "string" ? value.trim() : "");
+    }
+
     function clearSuggestion() {
         setPendingMove(null);
         setHint(null);
@@ -185,7 +190,7 @@ function App() {
                 score={currentScore}
                 bestScore={bestScore}
                 playerName={playerName}
-                onPlayerNameChange={setPlayerName}
+                onPlayerNameChange={handlePlayerNameChange}
             ></ScoreCard>
             <Board key={gameId} tiles={tiles} lost={lost} won={won} onSwipe={handleMove}></Board>
             <ActionPanel

@@ -2766,6 +2766,26 @@ function leaderboardRows() {
     }));
 }
 
+test("arrow keys in the Name field do not move the board", () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 0,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+
+    render(<App />);
+    const nameInput = screen.getByRole("textbox", { name: "Player name" });
+    nameInput.focus();
+    fireEvent.keyDown(nameInput, { key: "ArrowLeft" });
+    fireEvent.keyDown(nameInput, { key: "ArrowRight" });
+    fireEvent.keyDown(nameInput, { key: "ArrowUp" });
+    fireEvent.keyDown(nameInput, { key: "ArrowDown" });
+    expect(applyMove).not.toHaveBeenCalled();
+});
+
 test("a finished loss records a leaderboard row with the default name", () => {
     const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
     applyMove.mockReturnValue({
@@ -2785,6 +2805,31 @@ test("a finished loss records a leaderboard row with the default name", () => {
 
     expect(screen.getByText("Game over")).toBeTruthy();
     expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "4" }]);
+});
+
+test("new game during settle of a would-be finish does not append a Top scores row", () => {
+    createInitialTiles.mockReset();
+    createInitialTiles.mockReturnValueOnce(opening).mockReturnValueOnce(restarted);
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: resolved,
+        resolvedTiles: resolved,
+        lost: true,
+        won: false,
+    });
+
+    render(<App />);
+    press("ArrowUp");
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+
+    expect(screen.queryByText("Game over")).toBeNull();
+    expect(leaderboardRows()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Top scores" })).toBeNull();
 });
 
 test("a finished win records a leaderboard row with the typed name", () => {
