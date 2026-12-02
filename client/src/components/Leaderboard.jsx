@@ -9,7 +9,7 @@ function Leaderboard({ entries }) {
     }
 
     return (
-        <section className="leaderboard" aria-label="Session leaderboard">
+        <section className="leaderboard" aria-label="Session scores">
             <button
                 type="button"
                 className="leaderboard-toggle"
@@ -22,16 +22,14 @@ function Leaderboard({ entries }) {
                     {expanded ? "▾" : "▸"}
                 </span>
             </button>
-            {expanded && (
-                <ol className="leaderboard-list" id="leaderboard-panel">
-                    {entries.map((row, index) => (
-                        <li key={`${row.at}-${row.score}-${index}`} className="leaderboard-row">
-                            <span className="leaderboard-rank">{index + 1}</span>
-                            <span className="leaderboard-score">{row.score}</span>
-                        </li>
-                    ))}
-                </ol>
-            )}
+            <ol className="leaderboard-list" id="leaderboard-panel" hidden={!expanded}>
+                {entries.map((row, index) => (
+                    <li key={`${row.at}-${row.score}-${index}`} className="leaderboard-row">
+                        <span className="leaderboard-rank">{index + 1}</span>
+                        <span className="leaderboard-score">{row.score}</span>
+                    </li>
+                ))}
+            </ol>
         </section>
     );
 }

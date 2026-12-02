@@ -7,7 +7,7 @@ afterEach(cleanup);
 test("renders nothing when there are no entries", () => {
     const { container } = render(<Leaderboard entries={[]} />);
     expect(container.firstChild).toBeNull();
-    expect(screen.queryByRole("button", { name: /Session scores/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Session scores" })).toBeNull();
 });
 
 test("shows rank and score in score order", () => {
@@ -28,18 +28,25 @@ test("shows rank and score in score order", () => {
     expect(rows[2].textContent).toContain("40");
 });
 
-test("toggle sets aria-expanded and hides or shows the list", () => {
+test("toggle sets aria-expanded and keeps the controlled panel mounted", () => {
     const entries = [{ score: 88, name: "Player", at: "2025-01-01T10:00:00.000Z" }];
     render(<Leaderboard entries={entries} />);
-    const toggle = screen.getByRole("button", { name: /Session scores/i });
+    const toggle = screen.getByRole("button", { name: "Session scores" });
+    const panel = document.getElementById("leaderboard-panel");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-controls")).toBe("leaderboard-panel");
+    expect(panel).toBeTruthy();
+    expect(panel.hidden).toBe(false);
     expect(screen.getByRole("list")).toBeTruthy();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById("leaderboard-panel")).toBe(panel);
+    expect(panel.hidden).toBe(true);
     expect(screen.queryByRole("list")).toBeNull();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
     expect(screen.getByRole("list")).toBeTruthy();
 });
