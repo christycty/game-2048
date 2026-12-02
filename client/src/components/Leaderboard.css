@@ -53,6 +53,11 @@
     gap: 4px;
 }
 
+/* Author `display: flex` otherwise overrides the HTML `hidden` attribute. */
+.leaderboard-list[hidden] {
+    display: none;
+}
+
 .leaderboard-row {
     display: grid;
     grid-template-columns: 28px 1fr auto;
