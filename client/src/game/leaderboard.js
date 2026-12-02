@@ -6,7 +6,7 @@ export function emptyLeaderboard() {
     return [];
 }
 
-function normalizeName(name) {
+export function normalizeName(name) {
     const trimmed = String(name ?? "").trim();
     if (!trimmed) {
         return DEFAULT_PLAYER_NAME;

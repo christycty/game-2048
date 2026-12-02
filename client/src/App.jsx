@@ -4,7 +4,8 @@ import ScoreCard from "./components/ScoreCard";
 import ActionPanel from "./components/ActionPanel";
 import Leaderboard from "./components/Leaderboard";
 import { createInitialTiles, hasMoves } from "./game/game";
-import { emptyLeaderboard, recordFinish } from "./game/leaderboard";
+import { recordFinish } from "./game/leaderboard";
+import { loadPersistedSession, savePersistedSession } from "./game/leaderboardStorage";
 import { useAutoPlayController } from "./hooks/useAutoPlayController";
 import { useKeyboardMoves } from "./hooks/useKeyboardMoves";
 import { useMoveController } from "./hooks/useMoveController";
@@ -15,7 +16,8 @@ import "./App.css";
 function App() {
     const [gameId, setGameId] = useState(0);
     const [currentScore, setCurrentScore] = useState(0);
-    const [bestScore, setBestScore] = useState(0);
+    const [persisted] = useState(() => loadPersistedSession());
+    const [bestScore, setBestScore] = useState(persisted.bestScore);
     const [tiles, setTiles] = useState(createInitialTiles);
     const [lost, setLost] = useState(false);
     const [won, setWon] = useState(false);
@@ -24,7 +26,8 @@ function App() {
     const [aiMode, setAiMode] = useState("llm");
     const [pendingMove, setPendingMove] = useState(null);
     const [hint, setHint] = useState(null);
-    const [leaderboardEntries, setLeaderboardEntries] = useState(emptyLeaderboard);
+    const [leaderboardEntries, setLeaderboardEntries] = useState(persisted.entries);
+    const [playerName, setPlayerName] = useState(persisted.playerName);
 
     // Shared refs: keyboard + async suggest/move/auto read these; hooks assign the cross-call slots.
     const tilesRef = useRef(tiles);
@@ -35,9 +38,22 @@ function App() {
     const autoPlayingRef = useRef(false);
     const autoApplyingRef = useRef(false);
     const aiModeRef = useRef(aiMode);
+    const playerNameRef = useRef(playerName);
     const stopAutoPlayRef = useRef(() => {});
     const handleMoveRef = useRef(() => false);
     const handleSuggestRef = useRef(async () => {});
+
+    useEffect(() => {
+        playerNameRef.current = playerName;
+    }, [playerName]);
+
+    useEffect(() => {
+        savePersistedSession({
+            entries: leaderboardEntries,
+            bestScore,
+            playerName,
+        });
+    }, [leaderboardEntries, bestScore, playerName]);
 
     function clearSuggestion() {
         setPendingMove(null);
@@ -71,6 +87,7 @@ function App() {
         setLeaderboardEntries((entries) =>
             recordFinish(entries, {
                 score,
+                name: playerNameRef.current,
                 at: new Date().toISOString(),
             }),
         );
@@ -164,7 +181,12 @@ function App() {
 
     return (
         <div className="app">
-            <ScoreCard score={currentScore} bestScore={bestScore}></ScoreCard>
+            <ScoreCard
+                score={currentScore}
+                bestScore={bestScore}
+                playerName={playerName}
+                onPlayerNameChange={setPlayerName}
+            ></ScoreCard>
             <Board key={gameId} tiles={tiles} lost={lost} won={won} onSwipe={handleMove}></Board>
             <ActionPanel
                 onNewGame={startGame}

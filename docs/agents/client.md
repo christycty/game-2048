@@ -25,27 +25,28 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | Path | Role |
 |---|---|
 | `public/favicon.svg` | `2048` SVG tab icon served at `/favicon.svg`. |
-| `src/App.jsx` | Score, best score, session leaderboard state, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `Leaderboard`; owns `startGame` (delegating to hook reset helpers), `recordFinish` on game settle, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
+| `src/App.jsx` | Score, best score, player name, top-scores state (hydrated from `localStorage`), tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `ScoreCard` / `Leaderboard`; owns `startGame`, `recordFinish` on settle, persist-on-change, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
 | `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`). |
 | `src/hooks/useSuggestSession.js` | `/suggest` fetch, suggest token + abort, capacity-429 / fallback retries, beacon gate, `handleSuggest`, `resetSuggestSession`, and unmount abort/timer cleanup. |
 | `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, optional `onGameFinish({ score })` once when win/loss settles, `resetMoves`, and unmount timer cleanup. |
 | `src/hooks/useAutoPlayController.js` | Auto Play loop toggle/stop, `autoApplyingRef`, `resetAutoPlay`, shared failed-apply exit, busy release on Stop, and unmount cleanup. |
 | `src/game/game.js` | Board rules. Pure functions. No DOM. Includes `tilesToBoard` for the API. |
-| `src/game/leaderboard.js` | Session leaderboard helpers: `emptyLeaderboard`, `recordFinish`, `topN` (sort, cap at 10, name normalize). Pure; no DOM. |
+| `src/game/leaderboard.js` | Top-score helpers: `emptyLeaderboard`, `recordFinish`, `topN`, `normalizeName` (sort, cap at 10). Pure; no DOM. |
+| `src/game/leaderboardStorage.js` | `localStorage` load/save for entries + bestScore + playerName; corrupt/quota → safe defaults / no throw. |
 | `src/game/swipe.js` | Turns a pointer delta into a direction. |
 | `src/suggest/api.js` | `POST /suggest` with W3C `traceparent` and optional `AbortSignal`; beacons fail / spend `rate_limit` / capacity `model_busy` to `/client-events` unless `shouldReportOutcome` is false (stale token). Classifies 429 via `classifySuggestLimit` (`X-Suggest-Limit` `capacity` / `spend` first, then `detail` fallback) onto `SuggestError.limitReason`. Abort / HTTP `499` beacons `cancel` (not fail) and throws `AbortError`. Throws `SuggestError` on network, HTTP, or unusable body. |
 | `src/suggest/trace.js` | Hand-rolled W3C `traceparent` (no browser OTel SDK). |
 | `src/suggest/suggestHints.js` | Pure 429/fallback hint copy + `capitalize` / `formatSuggestionHint`. |
 | `src/components/Board.jsx` | Cells, sliding tiles, win / game-over overlays, pointer gestures. |
-| `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST. |
+| `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST, compact player **Name** field. |
 | `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm. |
-| `src/components/Leaderboard.jsx` | Quiet session top-10 disclosure (rank, score); hidden until first finish; `aria-expanded` on toggle. Rendered below `ActionPanel`. |
+| `src/components/Leaderboard.jsx` | Quiet top-10 disclosure (rank, name, score); hidden while empty; `aria-expanded` on toggle. Rendered below `ActionPanel`. |
 
 ## What the player sees
 
 The column is at most 420px wide and shrinks with the viewport. Colors follow the usual 2048 palette: beige page, brown board, tiles from 2 through 2048, and one shared style for 4096 and above.
 
-Top row: the title, a `?` that opens "Arrow keys or swipe. AI previews a move (Expectimax needs no setup; LLM uses Ollama); Auto Play loops.", then SCORE and BEST. The help closes on Escape, a click outside it, or another press of `?`.
+Top row: the title, a `?` that opens "Arrow keys or swipe. AI previews a move (Expectimax needs no setup; LLM uses Ollama); Auto Play loops.", then SCORE and BEST. Under that, a compact **Name** field (max 12 characters; empty → **Player** when a finish is recorded). The help closes on Escape, a click outside it, or another press of `?`.
 
 The board is a 4×4 grid. Empty cells stay fixed. Tiles sit in a layer above them and slide between cells. A new tile scales in. A merged tile pops. When the game reaches 2048 a "You win!" overlay covers the board; when no moves remain, "Game over" covers it.
 
@@ -58,9 +59,9 @@ Bottom of the page:
 - A status line under the modes shows the result or an error. During Auto Play the latest hint stays visible through the slide and through the next Thinking request.
 - **Play {Direction}** appears only after a usable suggestion when Auto Play is off. The move is not applied until the player presses it.
 
-Below the action panel, a quiet **Session scores** disclosure lists up to the top **10** finished runs this page session (rank, score). It stays hidden until the first finish. Rows are recorded when win or loss settles via `useMoveController` → `onGameFinish`; **New Game** does not remove prior rows. A full reload clears the list (React state only—no `localStorage` or API).
+Below the action panel, a quiet **Top scores** disclosure lists up to the top **10** finished runs for this browser (rank, name, score). It stays hidden while empty (including after reload if storage is empty). Rows are recorded when win or loss settles via `useMoveController` → `onGameFinish`; **New Game** does not remove prior rows or the name. Entries, BEST, and name hydrate from / persist to `localStorage` (`leaderboardStorage.js`); there is no API.
 
-Best score lives in component state for the page session. A reload clears it. New Game clears the current score and the board, and keeps the best score and leaderboard rows. It also clears any pending suggestion and stops Auto Play.
+New Game clears the current score and the board, and keeps BEST, top-score rows, and the name. It also clears any pending suggestion and stops Auto Play.
 
 ## A move
 

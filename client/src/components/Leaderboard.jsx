@@ -9,7 +9,7 @@ function Leaderboard({ entries }) {
     }
 
     return (
-        <section className="leaderboard" aria-label="Session scores">
+        <section className="leaderboard" aria-label="Top scores">
             <button
                 type="button"
                 className="leaderboard-toggle"
@@ -17,7 +17,7 @@ function Leaderboard({ entries }) {
                 aria-controls="leaderboard-panel"
                 onClick={() => setExpanded((open) => !open)}
             >
-                <span className="leaderboard-toggle-label">Session scores</span>
+                <span className="leaderboard-toggle-label">Top scores</span>
                 <span className="leaderboard-chevron" aria-hidden="true">
                     {expanded ? "▾" : "▸"}
                 </span>
@@ -26,6 +26,7 @@ function Leaderboard({ entries }) {
                 {entries.map((row, index) => (
                     <li key={`${row.at}-${row.score}-${index}`} className="leaderboard-row">
                         <span className="leaderboard-rank">{index + 1}</span>
+                        <span className="leaderboard-name">{row.name}</span>
                         <span className="leaderboard-score">{row.score}</span>
                     </li>
                 ))}
