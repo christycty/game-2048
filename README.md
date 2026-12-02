@@ -69,7 +69,7 @@ Where product rules are silent, classic 2048 decides. Where they conflict, the p
 - **AI suggestions are advisory.** The player confirms with **Play** or ignores the hint. The server checks every move for legality before returning it. When the LLM fails after retries, the server returns a deterministic legal move marked `source: "fallback"`, and the UI says the AI could not suggest rather than presenting it as advice.
 - **Two AI modes.** The LLM is the primary mode because the coach is framed as an AI model. Expectimax is a depth-limited search that plays noticeably better than a small local model, so it is offered alongside.
 - **Local model only:** Ollama on the host, with no API keys anywhere. A remote provider would be another `LlmClient` implementation.
-- **No accounts or persistence:** games are not saved, and there is no auth. Multiple browser sessions can share one API (spend and capacity caps are process-wide, not per player). Undo and leaderboards are out of scope.
+- **No accounts or cloud persistence:** games are not saved server-side, and there is no auth. A **session** leaderboard (top 10 finishes per page load) lives in client state only. Multiple browser sessions can share one API (spend and capacity caps are process-wide, not per player). Undo and cross-device leaderboards are out of scope.
 
 ## Production readiness
 

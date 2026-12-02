@@ -25,12 +25,13 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | Path | Role |
 |---|---|
 | `public/favicon.svg` | `2048` SVG tab icon served at `/favicon.svg`. |
-| `src/App.jsx` | Score, best score, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board`; owns `startGame` (delegating to hook reset helpers) and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
+| `src/App.jsx` | Score, best score, session leaderboard state and player name, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board` / `Leaderboard`; owns `startGame` (delegating to hook reset helpers), `recordFinish` on game settle, and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
 | `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`). |
 | `src/hooks/useSuggestSession.js` | `/suggest` fetch, suggest token + abort, capacity-429 / fallback retries, beacon gate, `handleSuggest`, `resetSuggestSession`, and unmount abort/timer cleanup. |
-| `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, `resetMoves`, and unmount timer cleanup. |
+| `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, optional `onGameFinish({ score })` once when win/loss settles, `resetMoves`, and unmount timer cleanup. |
 | `src/hooks/useAutoPlayController.js` | Auto Play loop toggle/stop, `autoApplyingRef`, `resetAutoPlay`, shared failed-apply exit, busy release on Stop, and unmount cleanup. |
 | `src/game/game.js` | Board rules. Pure functions. No DOM. Includes `tilesToBoard` for the API. |
+| `src/game/leaderboard.js` | Session leaderboard helpers: `emptyLeaderboard`, `recordFinish`, `topN` (sort, cap at 10, name normalize). Pure; no DOM. |
 | `src/game/swipe.js` | Turns a pointer delta into a direction. |
 | `src/suggest/api.js` | `POST /suggest` with W3C `traceparent` and optional `AbortSignal`; beacons fail / spend `rate_limit` / capacity `model_busy` to `/client-events` unless `shouldReportOutcome` is false (stale token). Classifies 429 via `classifySuggestLimit` (`X-Suggest-Limit` `capacity` / `spend` first, then `detail` fallback) onto `SuggestError.limitReason`. Abort / HTTP `499` beacons `cancel` (not fail) and throws `AbortError`. Throws `SuggestError` on network, HTTP, or unusable body. |
 | `src/suggest/trace.js` | Hand-rolled W3C `traceparent` (no browser OTel SDK). |
@@ -38,6 +39,7 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | `src/components/Board.jsx` | Cells, sliding tiles, win / game-over overlays, pointer gestures. |
 | `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST. |
 | `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm. |
+| `src/components/Leaderboard.jsx` | Collapsible session top-10 list (rank, name, score); empty state; `aria-expanded` on toggle. Rendered below `ActionPanel`. |
 
 ## What the player sees
 
@@ -56,7 +58,9 @@ Bottom of the page:
 - A status line under the modes shows the result or an error. During Auto Play the latest hint stays visible through the slide and through the next Thinking request.
 - **Play {Direction}** appears only after a usable suggestion when Auto Play is off. The move is not applied until the player presses it.
 
-Best score lives in component state for the page session. A reload clears it. New Game clears the current score and the board, and keeps the best score. It also clears any pending suggestion and stops Auto Play.
+Below the action panel, a collapsible **Leaderboard** lists up to the top **10** finished runs this page session (rank, name, score). A session-level name field (max 12 characters; empty → **Player**) applies to the next finish and is not cleared on **New Game**. Rows are recorded when win or loss settles via `useMoveController` → `onGameFinish`; **New Game** does not remove prior rows. A full reload clears the list (React state only—no `localStorage` or API).
+
+Best score lives in component state for the page session. A reload clears it. New Game clears the current score and the board, and keeps the best score and leaderboard rows. It also clears any pending suggestion and stops Auto Play.
 
 ## A move
 
@@ -67,7 +71,7 @@ Best score lives in component state for the page session. A reload clears it. Ne
 - `visualTiles` is what plays during the slide. Numbers are still the old values. The tile that slides into a merge is still there. The spawned tile is not.
 - `resolvedTiles` is the board after the slide: doubled values, the spawn, and `won` / `lost` flags for that board.
 
-`useMoveController` renders `visualTiles` right away, then after `SETTLE_MS` swaps in `resolvedTiles`, adds `scoreGained`, and updates best score. `SETTLE_MS` is the slide duration plus 20ms so the last frame of the transition has painted. Input during that window is dropped. When `result.won` or `result.lost` settles, `useMoveController` calls `clearSuggestion()` before stopping Auto Play so stale `"Suggested: …"` copy does not remain beneath the win/loss overlay. `startGame()` increments `gameId` (`<Board key={gameId}>` remounts to reset active gesture state) and calls `resetSuggestSession()`, `resetAutoPlay()`, and `resetMoves(nextTiles)` rather than mutating hook-private refs: `resetMoves` clears active settle/gap timers and bumps the move token so a previous game's settle callback cannot write into the new one.
+`useMoveController` renders `visualTiles` right away, then after `SETTLE_MS` swaps in `resolvedTiles`, adds `scoreGained`, and updates best score. On the same settle tick, when `result.won` or `result.lost`, it optionally calls `onGameFinish({ score })` once with the final score for that run. `SETTLE_MS` is the slide duration plus 20ms so the last frame of the transition has painted. Input during that window is dropped. When `result.won` or `result.lost` settles, `useMoveController` calls `clearSuggestion()` before stopping Auto Play so stale `"Suggested: …"` copy does not remain beneath the win/loss overlay. `startGame()` increments `gameId` (`<Board key={gameId}>` remounts to reset active gesture state) and calls `resetSuggestSession()`, `resetAutoPlay()`, and `resetMoves(nextTiles)` rather than mutating hook-private refs: `resetMoves` clears active settle/gap timers and bumps the move token so a previous game's settle callback cannot write into the new one.
 
 Keyboard / async suggest / Auto Play keep board, score, loss/win, busy, and loop flags in refs (plus cross-hook refs for `stopAutoPlay` / `handleMove` / `handleSuggest` assigned after render) so a keypress or late timer reads the current game.
 
@@ -136,6 +140,7 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 ## Tests
 
 - `src/game/game.test.js` covers the deal, ids, slides, single merges, blocked moves, spawn timing, win, loss, and `tilesToBoard`.
+- `src/game/leaderboard.test.js` covers empty list, insert order, ties, name trim/default, cap at 10, and immutability of the prior entries array.
 - `src/game/swipe.test.js` covers the threshold and axis choice (asserts via shared `SWIPE_THRESHOLD`).
 - `src/suggest/api.test.js` covers same-origin `/suggest` + `traceparent`, success body, `SuggestError` statuses including spend vs capacity 429 classification, fail/rate_limit/model_busy beacons, skipping those when `shouldReportOutcome` is false, re-checking that gate after the suggest await, abort paths beaconing `cancel` (including during `json()`, HTTP `499`, aborted-but-resolved, and when `shouldReportOutcome` is false), and preserving `AbortError`.
 - `src/suggest/trace.test.js` covers W3C `traceparent` shape and retry when `getRandomValues` returns all zeros.
@@ -146,4 +151,4 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 
 ## Not built yet
 
-There is no undo, no leaderboard, and no saved best score. The client does not surface `source` beyond treating `"fallback"` as an error.
+There is no undo and no cross-reload or server-backed leaderboard. The client does not surface `source` beyond treating `"fallback"` as an error.
