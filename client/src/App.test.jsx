@@ -2919,3 +2919,25 @@ test("Save surfaces URL when clipboard write fails", async () => {
     expect(statuses.some((el) => /Saved — .*\?resume=replay-test-id/.test(el.textContent))).toBe(true);
 });
 
+
+test("corrupt watch payload soft-fails out of watch mode", async () => {
+    window.history.replaceState({}, "", "/?replay=bad");
+    fetchReplay.mockResolvedValue({
+        schema_version: 1,
+        seed: 1,
+        moves: ["sideways"],
+        status: "won",
+        score: 0,
+    });
+    render(<App />);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    // Allow useReplayPlayer effect to run iterateRun and call onError.
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Could not play replay.")).toBeTruthy();
+    expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.getByRole("button", { name: "AI" }).disabled).toBe(false);
+});

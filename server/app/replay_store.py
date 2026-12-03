@@ -91,6 +91,8 @@ class ReplayStore:
                 conn.execute("DELETE FROM replays WHERE id = ?", (replay_id,))
                 conn.commit()
                 return None
+            # Persist lazy purge of other expired rows from this read.
+            conn.commit()
             return json.loads(row["payload"])
         finally:
             self._release(conn)

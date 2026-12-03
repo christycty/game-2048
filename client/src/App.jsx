@@ -65,8 +65,8 @@ function App() {
     const [moveCount, setMoveCount] = useState(0);
     const [replayMessage, setReplayMessage] = useState(null);
     const [replayBusy, setReplayBusy] = useState(false);
-    // play | loading | watch
-    const [sessionMode, setSessionMode] = useState("play");
+    // play | loading | watch — lock input immediately when a deep link is present.
+    const [sessionMode, setSessionMode] = useState(() => (parseReplayQuery() ? "loading" : "play"));
     const [watchRun, setWatchRun] = useState(null);
 
     // Shared refs: keyboard + async suggest/move/auto read these; hooks assign the cross-call slots.
@@ -86,6 +86,8 @@ function App() {
     const movesRef = useRef([]);
     const sessionModeRef = useRef(sessionMode);
     sessionModeRef.current = sessionMode;
+    // Bumped by New Game so a late deep-link fetch cannot overwrite a fresh deal.
+    const loadGenRef = useRef(0);
 
     function clearSuggestion() {
         setPendingMove(null);
@@ -189,16 +191,21 @@ function App() {
         setCurrentScore(hydrated.score);
         setLost(hydrated.lost);
         setWon(hydrated.won);
-        setBestScore((best) => Math.max(best, hydrated.score));
+        // Do not lift BEST from a shared/resume payload — only live play updates best.
         setGameId((id) => id + 1);
         setBusy(false);
         clearSuggestion();
     }
 
-    function startGame() {
+    function abortDeepLinkLoad() {
+        loadGenRef.current += 1;
         setWatchRun(null);
         setSessionMode("play");
         stripReplayQuery();
+    }
+
+    function startGame() {
+        abortDeepLinkLoad();
         const next = dealNewGame();
         seedRef.current = next.seed;
         randomRef.current = next.random;
@@ -217,16 +224,17 @@ function App() {
         const query = parseReplayQuery();
         if (!query) return undefined;
 
-        let cancelled = false;
+        const gen = loadGenRef.current;
         setSessionMode("loading");
         setReplayMessage(null);
 
         void (async () => {
             try {
                 const payload = await fetchReplay(query.id);
-                if (cancelled) return;
+                if (gen !== loadGenRef.current) return;
                 if (query.kind === "resume") {
                     const hydrated = hydrateRun(payload.seed, payload.moves);
+                    if (gen !== loadGenRef.current) return;
                     resetSuggestSession();
                     resetAutoPlay();
                     applyHydrated(payload.seed, payload.moves, hydrated);
@@ -235,6 +243,7 @@ function App() {
                     return;
                 }
                 // Watch even if status is in_progress — recorded moves only.
+                if (gen !== loadGenRef.current) return;
                 setWatchRun({ seed: payload.seed, moves: payload.moves });
                 setSessionMode("watch");
                 resetSuggestSession();
@@ -242,7 +251,7 @@ function App() {
                 clearSuggestion();
                 setBusy(false);
             } catch {
-                if (cancelled) return;
+                if (gen !== loadGenRef.current) return;
                 setReplayMessage("Replay not found.");
                 stripReplayQuery();
                 setWatchRun(null);
@@ -251,7 +260,8 @@ function App() {
         })();
 
         return () => {
-            cancelled = true;
+            // Unmount or Strict Mode remount: invalidate this generation.
+            loadGenRef.current += 1;
         };
     }, []);
 
@@ -268,10 +278,15 @@ function App() {
             setCurrentScore(step.score);
             setLost(step.lost);
             setWon(step.won);
-            setBestScore((best) => Math.max(best, step.score));
         },
         onDone() {
             // Stay in watch until New Game; board already at final state.
+        },
+        onError() {
+            setReplayMessage("Could not play replay.");
+            setWatchRun(null);
+            setSessionMode("play");
+            stripReplayQuery();
         },
     });
 

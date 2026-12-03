@@ -12,14 +12,17 @@ export function useReplayPlayer({
     moves,
     onStep,
     onDone,
+    onError,
     gapMs = SETTLE_MS,
 }) {
     const onStepRef = useRef(onStep);
     const onDoneRef = useRef(onDone);
+    const onErrorRef = useRef(onError);
 
     useEffect(() => {
         onStepRef.current = onStep;
         onDoneRef.current = onDone;
+        onErrorRef.current = onError;
     });
 
     useEffect(() => {
@@ -27,7 +30,14 @@ export function useReplayPlayer({
 
         let cancelled = false;
         const timers = [];
-        const steps = [...iterateRun(seed, moves)];
+        let steps;
+        try {
+            // Server does not re-sim; corrupt logs must soft-fail like resume hydrate.
+            steps = [...iterateRun(seed, moves)];
+        } catch (error) {
+            onErrorRef.current?.(error);
+            return undefined;
+        }
 
         function schedule(index) {
             if (cancelled) return;
