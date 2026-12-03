@@ -2878,6 +2878,11 @@ test("resume query hydrates and allows further moves", async () => {
     });
     expect(fetchReplay).toHaveBeenCalledWith("resume-id");
     expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.queryByText(/Loading replay/)).toBeNull();
+    // Deep-link resume strips ?resume= after hydrate (bookmarkable watch keeps ?replay=).
+    expect(window.location.search).not.toContain("resume=");
+    expect(scoreValue("SCORE")).toBe("4");
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     // hydrateRun consumed one applyMove; further play still works.
     const hydrateCalls = applyMove.mock.calls.length;
     press("ArrowRight");
