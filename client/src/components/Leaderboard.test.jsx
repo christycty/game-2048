@@ -10,23 +10,27 @@ test("renders nothing when there are no entries", () => {
     expect(screen.queryByRole("button", { name: "Top scores" })).toBeNull();
 });
 
-test("shows rank, name, and score in score order", () => {
+test("shows rank, name, and score in the given array order", () => {
+    // Deliberately not score-sorted: this component is presentational.
+    // Sorting belongs to recordFinish/topN (covered in leaderboard.test.js).
     const entries = [
+        { score: 40, name: "Low", at: "2025-01-01T12:00:00.000Z" },
         { score: 500, name: "Top", at: "2025-01-01T10:00:00.000Z" },
         { score: 120, name: "Mid", at: "2025-01-01T11:00:00.000Z" },
-        { score: 40, name: "Low", at: "2025-01-01T12:00:00.000Z" },
     ];
     render(<Leaderboard entries={entries} />);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain("1");
-    expect(rows[0].textContent).toContain("Top");
-    expect(rows[0].textContent).toContain("500");
+    expect(rows[0].textContent).toContain("Low");
+    expect(rows[0].textContent).toContain("40");
     expect(rows[1].textContent).toContain("2");
-    expect(rows[1].textContent).toContain("Mid");
+    expect(rows[1].textContent).toContain("Top");
+    expect(rows[1].textContent).toContain("500");
     expect(rows[2].textContent).toContain("3");
-    expect(rows[2].textContent).toContain("Low");
+    expect(rows[2].textContent).toContain("Mid");
+    expect(rows[2].textContent).toContain("120");
 });
 
 test("toggle sets aria-expanded and keeps the controlled panel mounted", () => {
