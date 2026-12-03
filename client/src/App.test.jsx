@@ -2803,7 +2803,9 @@ test("Save uploads in-progress seed+moves and copies a resume link", async () =>
     expect(typeof payload.seed).toBe("number");
     expect(copyText).toHaveBeenCalledWith(expect.stringContaining("?resume=replay-test-id"));
     const statuses = screen.getAllByRole("status");
-    expect(statuses.some((el) => /Resume link copied/.test(el.textContent))).toBe(true);
+    expect(statuses.some((el) => /Resume link copied — .*\?resume=replay-test-id/.test(el.textContent))).toBe(
+        true,
+    );
 });
 
 test("Share after win uploads and copies a watch link; New Game clears Save", async () => {
@@ -2827,6 +2829,10 @@ test("Share after win uploads and copies a watch link; New Game clears Save", as
     });
     expect(createReplay.mock.calls[0][0].status).toBe("won");
     expect(copyText).toHaveBeenCalledWith(expect.stringContaining("?replay=replay-test-id"));
+    const shareStatuses = screen.getAllByRole("status");
+    expect(
+        shareStatuses.some((el) => /Share link copied — .*\?replay=replay-test-id/.test(el.textContent)),
+    ).toBe(true);
 
     createInitialTiles.mockReturnValueOnce(restarted);
     fireEvent.click(screen.getByRole("button", { name: "New Game" }));
@@ -2849,10 +2855,14 @@ test("watch query loads replay and ignores input until New Game", async () => {
     });
     expect(fetchReplay).toHaveBeenCalledWith("watch-id");
     expect(screen.getByText(/Watching replay/)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Replay controls" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Playback speed/ })).toBeTruthy();
     press("ArrowRight");
     expect(applyMove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "New Game" }));
     expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.queryByRole("group", { name: "Replay controls" })).toBeNull();
 });
 
 test("resume query hydrates and allows further moves", async () => {

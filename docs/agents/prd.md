@@ -80,8 +80,8 @@ AI is unavailable when the game is over, while a move animation is playing, whil
 
 - Live play uses a **seeded PRNG** so a run can be reconstructed from `seed` + successful move directions.
 - **Save** (mid-game, after ≥1 successful move) uploads that payload and copies a `?resume=<id>` link.
-- **Share** (after win/loss) uploads and copies a `?replay=<id>` watch link.
-- Opening `?resume=` hydrates the board and continues interactive play; `?replay=` watches the recorded moves (no input / AI). **New Game** exits watch/resume query mode.
+- **Share** (after win/loss) uploads, copies, and **shows** a `?replay=<id>` watch link.
+- Opening `?resume=` hydrates the board and continues interactive play; `?replay=` watches the recorded moves (pause / step / speed; no input / AI). **New Game** exits watch/resume query mode.
 - Storage is anonymous SQLite on the API host with TTL; process restart keeps rows; expiry and rate limits apply. Not accounts, not live multiplayer rooms.
 
 ## What we are not building (for now)

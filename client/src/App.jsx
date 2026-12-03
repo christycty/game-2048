@@ -3,6 +3,7 @@ import Board from "./components/Board";
 import ScoreCard from "./components/ScoreCard";
 import ActionPanel from "./components/ActionPanel";
 import ReplayBanner from "./components/ReplayBanner";
+import ReplayControls from "./components/ReplayControls";
 import { createInitialTiles, hasMoves } from "./game/game";
 import { createPrng, newSeed } from "./game/prng";
 import { hydrateRun } from "./game/replay";
@@ -265,7 +266,7 @@ function App() {
         };
     }, []);
 
-    useReplayPlayer({
+    const replayPlayer = useReplayPlayer({
         active: sessionMode === "watch" && Boolean(watchRun),
         seed: watchRun?.seed ?? null,
         moves: watchRun?.moves ?? null,
@@ -278,9 +279,6 @@ function App() {
             setCurrentScore(step.score);
             setLost(step.lost);
             setWon(step.won);
-        },
-        onDone() {
-            // Stay in watch until New Game; board already at final state.
         },
         onError() {
             setReplayMessage("Could not play replay.");
@@ -306,7 +304,7 @@ function App() {
             const url = replayResumeUrl(id);
             try {
                 await copyText(url);
-                setReplayMessage("Resume link copied");
+                setReplayMessage(`Resume link copied — ${url}`);
             } catch {
                 // Clipboard may be denied (automation / permissions); still surface the URL.
                 setReplayMessage(`Saved — ${url}`);
@@ -334,7 +332,7 @@ function App() {
             const url = replayWatchUrl(id);
             try {
                 await copyText(url);
-                setReplayMessage("Share link copied");
+                setReplayMessage(`Share link copied — ${url}`);
             } catch {
                 setReplayMessage(`Shared — ${url}`);
             }
@@ -400,6 +398,21 @@ function App() {
                 won={won}
                 onSwipe={inputLocked ? () => {} : playerMove}
             ></Board>
+            {sessionMode === "watch" && (
+                <ReplayControls
+                    ready={replayPlayer.ready}
+                    paused={replayPlayer.paused}
+                    atStart={replayPlayer.atStart}
+                    atEnd={replayPlayer.atEnd}
+                    speed={replayPlayer.speed}
+                    index={replayPlayer.index}
+                    totalSteps={replayPlayer.totalSteps}
+                    onTogglePause={replayPlayer.togglePause}
+                    onStepBack={replayPlayer.stepBack}
+                    onStepForward={replayPlayer.stepForward}
+                    onCycleSpeed={replayPlayer.cycleSpeed}
+                />
+            )}
             <ActionPanel
                 onNewGame={startGame}
                 onSuggest={handleSuggest}

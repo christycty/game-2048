@@ -42,6 +42,7 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | `src/components/Board.jsx` | Cells, sliding tiles, win / game-over overlays, pointer gestures. |
 | `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST. |
 | `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm, Save/Share. |
+| `src/components/ReplayControls.jsx` | Watch playback: pause/play, step back/forward, speed cycle. |
 | `src/components/ReplayBanner.jsx` | Watch/loading status line. |
 
 ## What the player sees
@@ -153,9 +154,9 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 
 - Each new game picks a uint32 **seed** and a mulberry32 `random` used for opening deal + post-move spawns.
 - Successful moves append to a local `moves[]` log (blocked moves do not).
-- **Save** (in progress, ≥1 move) → `POST /replays` with `status: in_progress` → copy `?resume=<id>`. Soft-fail on network/429.
-- **Share** (won/lost) → same POST with `won`/`lost` → copy `?replay=<id>`.
-- Mount: `?resume=` fetches + `hydrateRun` then interactive play; `?replay=` enters watch mode (`useReplayPlayer`); missing id → soft status + normal game. **New Game** clears watch and strips query params.
+- **Save** (in progress, ≥1 move) → `POST /replays` with `status: in_progress` → copy + show `?resume=<id>`. Soft-fail on network/429.
+- **Share** (won/lost) → same POST with `won`/`lost` → copy + show full `?replay=<id>` URL (not copy-only toast).
+- Mount: `?resume=` fetches + `hydrateRun` then interactive play; `?replay=` enters watch mode (`useReplayPlayer` + `ReplayControls`: pause, step, 0.5×/1×/2×); missing id → soft status + normal game. **New Game** clears watch and strips query params.
 
 ## Not built yet
 

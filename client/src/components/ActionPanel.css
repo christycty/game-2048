@@ -144,8 +144,10 @@
 
 .replay-message {
     margin: 0;
+    max-width: 100%;
     text-align: center;
     font-size: 14px;
     line-height: 1.4;
     color: #776e65;
+    overflow-wrap: anywhere;
 }
