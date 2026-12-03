@@ -16,7 +16,7 @@ npm run lint      # oxlint
 npm run build     # production bundle
 ```
 
-The page calls same-origin `/suggest` (and `/client-events` for fail / spend `rate_limit` / capacity `model_busy` / cancel beacons) by default. Vite proxies those paths to the API (`API_PROXY_TARGET`, or `http://127.0.0.1:${API_HOST_PORT:-8000}`). Set `VITE_API_BASE_URL` to an absolute origin only to bypass the proxy. CORS follows `CLIENT_HOST_PORT` for that case. See [runtime.md](runtime.md) for Compose, Docker, and worktree ports. Correlation: [telemetry.md](telemetry.md).
+The page calls same-origin `/suggest`, `/client-events` (fail / spend `rate_limit` / capacity `model_busy` / cancel beacons), and `/replays` (Save/Share) by default. Vite proxies those paths to the API (`API_PROXY_TARGET`, or `http://127.0.0.1:${API_HOST_PORT:-8000}`) — `/replays` is a **prefix** proxy. Set `VITE_API_BASE_URL` to an absolute origin only to bypass the proxy. CORS follows `CLIENT_HOST_PORT` for that case. See [runtime.md](runtime.md) for Compose, Docker, and worktree ports. Correlation: [telemetry.md](telemetry.md).
 
 Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts from `index.html` into `#root` through `src/main.jsx`.
 
@@ -25,19 +25,24 @@ Stack: React 19, Vite, plain JavaScript. The page title is 2048. The app mounts 
 | Path | Role |
 |---|---|
 | `public/favicon.svg` | `2048` SVG tab icon served at `/favicon.svg`. |
-| `src/App.jsx` | Score, best score, tiles, loss/win, busy, mode, pending hint. Wires hooks to `ActionPanel` / `Board`; owns `startGame` (delegating to hook reset helpers) and derived `canSuggest` / `canApplySuggestion` / `canToggleAutoPlay`. |
+| `src/App.jsx` | Score, best score, tiles, loss/win, busy, mode, pending hint; seeded PRNG + move log; Save/Share; `?resume=` / `?replay=` entry. Wires hooks to `ActionPanel` / `Board` / `ReplayBanner`. |
 | `src/hooks/useKeyboardMoves.js` | Binds arrow keys (`{ onMove }`). |
 | `src/hooks/useSuggestSession.js` | `/suggest` fetch, suggest token + abort, capacity-429 / fallback retries, beacon gate, `handleSuggest`, `resetSuggestSession`, and unmount abort/timer cleanup. |
-| `src/hooks/useMoveController.js` | `handleMove`, slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, `resetMoves`, and unmount timer cleanup. |
+| `src/hooks/useMoveController.js` | `handleMove` (optional `randomRef` + move/finish callbacks), slide/settle (`SETTLE_MS`) and Auto Play gap (`AUTO_PLAY_GAP_MS`) timers, `resetMoves`, and unmount timer cleanup. |
 | `src/hooks/useAutoPlayController.js` | Auto Play loop toggle/stop, `autoApplyingRef`, `resetAutoPlay`, shared failed-apply exit, busy release on Stop, and unmount cleanup. |
-| `src/game/game.js` | Board rules. Pure functions. No DOM. Includes `tilesToBoard` for the API. |
+| `src/hooks/useReplayPlayer.js` | Watch-mode step-through from `iterateRun` with settle-sized gaps. |
+| `src/game/game.js` | Board rules. Pure functions. No DOM. Includes `tilesToBoard` for the API. Accepts injectable `random`. |
+| `src/game/prng.js` | Seeded mulberry32 PRNG + `newSeed`. |
+| `src/game/replay.js` | `hydrateRun` / `iterateRun` for resume and watch. |
 | `src/game/swipe.js` | Turns a pointer delta into a direction. |
 | `src/suggest/api.js` | `POST /suggest` with W3C `traceparent` and optional `AbortSignal`; beacons fail / spend `rate_limit` / capacity `model_busy` to `/client-events` unless `shouldReportOutcome` is false (stale token). Classifies 429 via `classifySuggestLimit` (`X-Suggest-Limit` `capacity` / `spend` first, then `detail` fallback) onto `SuggestError.limitReason`. Abort / HTTP `499` beacons `cancel` (not fail) and throws `AbortError`. Throws `SuggestError` on network, HTTP, or unusable body. |
+| `src/replay/api.js` | `POST/GET /replays`, copy helpers for `?resume=` / `?replay=` URLs. |
 | `src/suggest/trace.js` | Hand-rolled W3C `traceparent` (no browser OTel SDK). |
 | `src/suggest/suggestHints.js` | Pure 429/fallback hint copy + `capitalize` / `formatSuggestionHint`. |
 | `src/components/Board.jsx` | Cells, sliding tiles, win / game-over overlays, pointer gestures. |
 | `src/components/ScoreCard.jsx` | Title, help, SCORE, BEST. |
-| `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm. |
+| `src/components/ActionPanel.jsx` | New Game, AI, Auto Play / Stop, mode radios, hint, confirm, Save/Share. |
+| `src/components/ReplayBanner.jsx` | Watch/loading status line. |
 
 ## What the player sees
 
@@ -144,6 +149,14 @@ A swipe starts on pointer down (left button only for a mouse) when `!lost && !wo
 - `src/components/Board.test.jsx` covers the slide, overlay stacking, and pointer capture.
 - `src/components/ScoreCard.test.jsx` covers opening and closing help.
 
+## Save / Share
+
+- Each new game picks a uint32 **seed** and a mulberry32 `random` used for opening deal + post-move spawns.
+- Successful moves append to a local `moves[]` log (blocked moves do not).
+- **Save** (in progress, ≥1 move) → `POST /replays` with `status: in_progress` → copy `?resume=<id>`. Soft-fail on network/429.
+- **Share** (won/lost) → same POST with `won`/`lost` → copy `?replay=<id>`.
+- Mount: `?resume=` fetches + `hydrateRun` then interactive play; `?replay=` enters watch mode (`useReplayPlayer`); missing id → soft status + normal game. **New Game** clears watch and strips query params.
+
 ## Not built yet
 
-There is no undo, no leaderboard, and no saved best score. The client does not surface `source` beyond treating `"fallback"` as an error.
+There is no undo, no leaderboard, and no saved best score beyond the session. The client does not surface `source` beyond treating `"fallback"` as an error.

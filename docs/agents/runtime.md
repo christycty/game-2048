@@ -10,7 +10,7 @@ Typical loop:
 2. API from `server/` on `127.0.0.1:${API_HOST_PORT}` (default `8000`).
 3. Client from `client/` on `localhost:${CLIENT_HOST_PORT}` (default `5173`; Vite loads those names from the repo-root `.env`). Vite binds `localhost`, which can resolve to `::1` only, so `127.0.0.1` may be refused.
 
-The page calls **same-origin** `/suggest` (and `/client-events`) by default. Vite proxies those paths to `http://127.0.0.1:${API_HOST_PORT}` (override with `API_PROXY_TARGET`). Set `VITE_API_BASE_URL` to an absolute API origin only when you intentionally bypass the proxy. CORS allows `http://localhost:${CLIENT_HOST_PORT}` and `http://127.0.0.1:${CLIENT_HOST_PORT}` for that absolute-origin case.
+The page calls **same-origin** `/suggest`, `/client-events`, and `/replays` by default. Vite proxies those paths to `http://127.0.0.1:${API_HOST_PORT}` (override with `API_PROXY_TARGET`); `/replays` must be a **prefix** proxy so `GET /replays/{id}` works. Set `VITE_API_BASE_URL` to an absolute API origin only when you intentionally bypass the proxy. CORS allows `http://localhost:${CLIENT_HOST_PORT}` and `http://127.0.0.1:${CLIENT_HOST_PORT}` for that absolute-origin case.
 
 Host API env comes from `server/.env` or the shell. Copy `server/.env.example` for local uvicorn. That file is not read by Compose for the API container. Keep `CLIENT_HOST_PORT` in sync with the page port when you use absolute API URLs.
 
@@ -50,7 +50,7 @@ docker compose --profile dev --profile metrics up
 | `prod` | `prod` (API, **unpublished**), `client` (nginx) | client `${CLIENT_HOST_PORT}`→80 only |
 | `metrics` | `prometheus`, `grafana` (pair with `dev` or `prod`) | Prometheus `${PROMETHEUS_HOST_PORT}`→9090, Grafana `${GRAFANA_HOST_PORT}`→3000 |
 
-Published ports bind `127.0.0.1` and `::1` so a LAN peer cannot reach them. Prod does **not** publish the API. The page origin is the client host port; nginx in the client image forwards `/suggest` and `/client-events` to `prod:8000` on the Compose network (Docker DNS `127.0.0.11`, 50s read timeout on `/suggest` over the 40s suggestion budget). Dev Compose still publishes the API so a host process can call it; `client-dev` sets `API_PROXY_TARGET=http://dev:8000`.
+Published ports bind `127.0.0.1` and `::1` so a LAN peer cannot reach them. Prod does **not** publish the API. The page origin is the client host port; nginx in the client image forwards `/suggest`, `/client-events`, and prefix `/replays` to `prod:8000` on the Compose network (Docker DNS `127.0.0.11`, 50s read timeout on `/suggest` over the 40s suggestion budget). Dev Compose still publishes the API so a host process can call it; `client-dev` sets `API_PROXY_TARGET=http://dev:8000`. Replay SQLite defaults to `REPLAY_DB_PATH=data/replays.sqlite3` (TTL via `REPLAY_TTL_SECONDS`); mount/persist that path if the API container should keep links across restarts. Production-scale hosts often use object storage (S3/GCS/R2) + lifecycle TTL instead — out of scope here.
 
 Ollama stays on the host. Inside the API container the default URL is `http://host.docker.internal:11434`. Set `COMPOSE_OLLAMA_BASE_URL` in the root `.env` to override that. Do not set `OLLAMA_BASE_URL` in the root `.env`: that name is for a host uvicorn process (`server/.env.example` uses localhost), and Compose must not replace the container URL with it. Same rule for Phoenix: use `COMPOSE_PHOENIX_COLLECTOR_ENDPOINT`, not `PHOENIX_COLLECTOR_ENDPOINT`, in the root `.env`.
 
@@ -89,6 +89,8 @@ Either layer returns `429` with `Retry-After`, but **details differ**: spend use
 ### Client-events integrity gate
 
 `POST /client-events` has its own process-wide sliding window (`CLIENT_EVENTS_RATE_LIMIT_REQUESTS` / `CLIENT_EVENTS_RATE_LIMIT_WINDOW_SECONDS`, default 60 / 60s), separate from the suggest buckets. Over the cap → `429` + `Retry-After` and no scrape bump. Compose passes the same env names from the root `.env` (like the suggest caps). This is ops metric trust (harder to spam Grafana casually), not player auth. The page already ignores beacon failures.
+
+`/replays` uses separate caps: `REPLAY_RATE_LIMIT_REQUESTS` (POST, default 30) and `REPLAY_GET_RATE_LIMIT_REQUESTS` (GET, default 120) over `REPLAY_RATE_LIMIT_WINDOW_SECONDS` (default 60).
 
 **Verify:** `pytest tests/test_suggest_http_contract.py -q` — beacons under the cap still `204` + scrape series; exhausted cap → `429` with counter unchanged; suggest and beacon limits stay independent.
 

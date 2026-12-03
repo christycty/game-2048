@@ -1,6 +1,6 @@
 # Overview
 
-A local or self-hosted 2048 session with an optional AI coach. No accounts, leaderboards, or multiplayer—just the board, score, and a suggestion you can take, ignore, or auto-play.
+A local or self-hosted 2048 session with an optional AI coach. No accounts, leaderboards, or live multiplayer—board, score, suggestions you can take/ignore/auto-play, and optional anonymous Save/Share replay links (TTL).
 
 ## Goals
 
