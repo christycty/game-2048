@@ -2894,3 +2894,28 @@ test("missing replay id shows a soft error", async () => {
     expect(screen.getByText("Replay not found.")).toBeTruthy();
     expect(screen.queryByText(/Watching replay/)).toBeNull();
 });
+
+test("Save surfaces URL when clipboard write fails", async () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+    copyText.mockRejectedValue(new Error("clipboard unavailable"));
+    render(<App />);
+    press("ArrowRight");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(createReplay).toHaveBeenCalled();
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.some((el) => /Saved — .*\?resume=replay-test-id/.test(el.textContent))).toBe(true);
+});
+

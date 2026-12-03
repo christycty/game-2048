@@ -288,8 +288,14 @@ function App() {
                 status: "in_progress",
                 score: scoreRef.current,
             });
-            await copyText(replayResumeUrl(id));
-            setReplayMessage("Resume link copied");
+            const url = replayResumeUrl(id);
+            try {
+                await copyText(url);
+                setReplayMessage("Resume link copied");
+            } catch {
+                // Clipboard may be denied (automation / permissions); still surface the URL.
+                setReplayMessage(`Saved — ${url}`);
+            }
         } catch {
             setReplayMessage("Could not save. Try again.");
         } finally {
@@ -310,8 +316,13 @@ function App() {
                 status: won ? "won" : "lost",
                 score: scoreRef.current,
             });
-            await copyText(replayWatchUrl(id));
-            setReplayMessage("Share link copied");
+            const url = replayWatchUrl(id);
+            try {
+                await copyText(url);
+                setReplayMessage("Share link copied");
+            } catch {
+                setReplayMessage(`Shared — ${url}`);
+            }
         } catch {
             setReplayMessage("Could not share. Try again.");
         } finally {
