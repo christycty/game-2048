@@ -1,0 +1,9 @@
+# HELP replay_fetch_total GET /replays/{id} outcomes (ok / not_found / rate_limited).
+# TYPE replay_fetch_total counter
+replay_fetch_total{result="ok"} 5.0
+replay_fetch_total{result="not_found"} 2.0
+# HELP replay_store_total POST /replays outcomes (ok / rejected / rate_limited).
+# TYPE replay_store_total counter
+replay_store_total{result="rejected"} 1.0
+replay_store_total{result="ok"} 2.0
+GET /replays/nope -> 404
