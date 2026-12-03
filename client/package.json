@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "vitest run && node --test src/game/*.test.js src/suggest/*.test.js",
+    "test": "vitest run && node --test src/game/*.test.js src/suggest/*.test.js src/replay/*.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

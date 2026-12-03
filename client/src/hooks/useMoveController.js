@@ -4,6 +4,8 @@ import { applyMove, AUTO_PLAY_GAP_MS, SETTLE_MS } from "../game/game";
 /**
  * Board moves, settle timer, and Auto Play gap → suggest.
  * Continues the loop via handleSuggestRef (assigned after render).
+ * Optional randomRef drives deterministic spawns; onSuccessfulMove / onGameFinish
+ * support move logging and Save/Share.
  */
 export function useMoveController({
     tilesRef,
@@ -25,6 +27,9 @@ export function useMoveController({
     abortInFlightSuggest,
     stopAutoPlayRef,
     handleSuggestRef,
+    randomRef = null,
+    onSuccessfulMove = null,
+    onGameFinish = null,
 }) {
     const moveTokenRef = useRef(0);
     const settleTimerRef = useRef(null);
@@ -71,10 +76,13 @@ export function useMoveController({
     function handleMove(direction) {
         if (animatingRef.current || lostRef.current || wonRef.current) return false;
 
-        const result = applyMove(tilesRef.current, direction);
+        const random = randomRef?.current ?? Math.random;
+        const result = applyMove(tilesRef.current, direction, random);
         if (!result.moved) {
             return false;
         }
+
+        onSuccessfulMove?.(direction);
 
         // A move that changes the board drops any in-flight suggestion or retry wait before stopping Auto Play so the suggest token is bumped.
         abortInFlightSuggest();
@@ -115,6 +123,11 @@ export function useMoveController({
                 setBusy(false);
                 clearSuggestion();
                 stopAutoPlayRef.current();
+                onGameFinish?.({
+                    score: nextScore,
+                    won: Boolean(result.won),
+                    lost: Boolean(result.lost),
+                });
                 return;
             }
             if (autoPlayingRef.current) {
