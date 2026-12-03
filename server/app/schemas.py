@@ -42,3 +42,29 @@ class HealthResponse(BaseModel):
 
 class ClientEventRequest(BaseModel):
     outcome: ClientEventOutcome
+
+
+ReplayStatus = Literal["in_progress", "won", "lost"]
+# Matches client uint32 seed; reject oversized move lists before SQLite write.
+MAX_REPLAY_MOVES = 10_000
+MAX_REPLAY_BODY_BYTES = 64 * 1024
+
+
+class ReplayCreateRequest(BaseModel):
+    schema_version: Literal[1] = 1
+    seed: int = Field(ge=0, le=0xFFFFFFFF)
+    moves: list[Move] = Field(min_length=1, max_length=MAX_REPLAY_MOVES)
+    status: ReplayStatus
+    score: int | None = Field(default=None, ge=0)
+
+
+class ReplayCreateResponse(BaseModel):
+    id: str
+
+
+class ReplayPayload(BaseModel):
+    schema_version: Literal[1]
+    seed: int
+    moves: list[Move]
+    status: ReplayStatus
+    score: int | None = None

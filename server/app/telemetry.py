@@ -67,6 +67,21 @@ PROM_REQUEST_COUNT = "gen_ai_client_request_count"
 PROM_SUGGEST_SOURCE = "suggest_source"
 PROM_SUGGEST_LIMIT_REJECT = "suggest_limit_reject"
 PROM_CLIENT_SUGGEST_OUTCOME = "client_suggest_outcome"
+PROM_REPLAY_STORE = "replay_store"
+PROM_REPLAY_FETCH = "replay_fetch"
+# replay_store / replay_fetch result labels
+REPLAY_RESULT_OK = "ok"
+REPLAY_RESULT_REJECTED = "rejected"
+REPLAY_RESULT_NOT_FOUND = "not_found"
+REPLAY_RESULT_RATE_LIMITED = "rate_limited"
+_REPLAY_RESULTS = frozenset(
+    {
+        REPLAY_RESULT_OK,
+        REPLAY_RESULT_REJECTED,
+        REPLAY_RESULT_NOT_FOUND,
+        REPLAY_RESULT_RATE_LIMITED,
+    }
+)
 # Outcome label on request_count (success rate = success / total).
 REQUEST_OUTCOME_SUCCESS = "success"
 REQUEST_OUTCOME_ERROR = "error"
@@ -122,6 +137,8 @@ class LlmMetrics:
     suggest_source: metrics.Counter
     suggest_limit_reject: metrics.Counter
     client_suggest_outcome: metrics.Counter
+    replay_store: metrics.Counter
+    replay_fetch: metrics.Counter
 
 
 @dataclass(frozen=True)
@@ -271,6 +288,16 @@ def setup_telemetry(
             description=(
                 "Browser-reported suggest outcomes (fail / rate_limit / model_busy / cancel)."
             ),
+        ),
+        replay_store=meter.create_counter(
+            name="replay.store",
+            unit="{request}",
+            description="POST /replays outcomes (ok / rejected / rate_limited).",
+        ),
+        replay_fetch=meter.create_counter(
+            name="replay.fetch",
+            unit="{request}",
+            description="GET /replays/{id} outcomes (ok / not_found / rate_limited).",
         ),
     )
 
@@ -507,6 +534,26 @@ def record_client_suggest_outcome(outcome: str) -> None:
     if instruments is None:
         return
     instruments.client_suggest_outcome.add(1, {"outcome": outcome})
+
+
+def record_replay_store(result: str) -> None:
+    """Count one POST /replays by result label."""
+    if result not in _REPLAY_RESULTS:
+        return
+    instruments = llm_metrics()
+    if instruments is None:
+        return
+    instruments.replay_store.add(1, {"result": result})
+
+
+def record_replay_fetch(result: str) -> None:
+    """Count one GET /replays/{id} by result label."""
+    if result not in _REPLAY_RESULTS:
+        return
+    instruments = llm_metrics()
+    if instruments is None:
+        return
+    instruments.replay_fetch.add(1, {"result": result})
 
 
 def mark_span_error(span: Span, error: Exception) -> None:

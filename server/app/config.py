@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # Separate from the suggest LLM / expectimax buckets.
     client_events_rate_limit_requests: int = Field(default=60, ge=1, le=600)
     client_events_rate_limit_window_seconds: float = Field(default=60, ge=1, le=3600)
+    # Opaque replay blobs (Save / Share). Separate buckets from suggest + beacons.
+    replay_db_path: str = "data/replays.sqlite3"
+    replay_ttl_seconds: float = Field(default=86_400, ge=1, le=30 * 86_400)
+    replay_rate_limit_requests: int = Field(default=30, ge=1, le=600)
+    replay_rate_limit_window_seconds: float = Field(default=60, ge=1, le=3600)
+    # Light GET cap (share-link opens); independent window settings reuse POST window.
+    replay_get_rate_limit_requests: int = Field(default=120, ge=1, le=600)
     # Host port the page is published on (Compose / local Vite). CORS allowlist
     # follows this so a worktree can move off 5173 without editing code.
     client_host_port: int = Field(default=5173, ge=1, le=65535)
