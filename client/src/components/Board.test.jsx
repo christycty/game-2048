@@ -276,6 +276,29 @@ test("a release outside the board still counts after the board captures the poin
     }
 });
 
+test("the obstacle renders as a block with no number", () => {
+    render(
+        <Board
+            tiles={[
+                { id: 1, row: 0, col: 0, value: 2 },
+                { id: 2, row: 0, col: 1, obstacle: true },
+            ]}
+            lost={false}
+            onSwipe={() => {}}
+        />,
+    );
+
+    const obstacle = screen.getByRole("img", { name: "Obstacle" });
+    const cell = document.querySelector(".cell");
+    expect(obstacle.textContent).toBe("");
+    expect(obstacle.classList.contains("obstacle")).toBe(true);
+    expect(obstacle.classList.contains("tile")).toBe(false);
+    expect(obstacle.querySelector(".tile-inner")).toBeNull();
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(getComputedStyle(obstacle).backgroundColor).not.toBe(getComputedStyle(cell).backgroundColor);
+    expect(boardCss).toContain(".obstacle");
+});
+
 test("the overlay stays hidden while the game can still be played", () => {
     render(
         <Board
