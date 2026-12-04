@@ -1,6 +1,7 @@
 ## Summary
 
 <!-- What changed and why (1–3 bullets). -->
+<!-- If product/behavior docs changed: one bullet that names the paths (e.g. `docs/agents/prd.md`, `docs/agents/client.md`, `AGENTS.md`). Do not leave docs discoverable only via the Files tab. -->
 
 ## Test plan
 
@@ -34,13 +35,19 @@ curl -sS -X POST http://127.0.0.1:8000/suggest \
 
 <!-- Paste transcripts below -->
 
-### Docs-only / no user-visible or runtime change
+### Docs-only PR verify (rare)
 
-- [ ] Docs-only verify — paste script output or note N/A with why:
+**This is not the product-docs checklist.** Use it only when the *entire* PR is documentation (no UI/API/runtime code). For feature PRs that also update docs: leave unchecked and fill **## Docs** below — do **not** write “docs N/A” or “no doc update” here.
+
+- [ ] Docs-only verify — paste link-check / script output, **or** leave unchecked with: “Mixed feature PR — see **## Docs**”
 
 ## Docs
 
-Same PR should keep docs honest. Guide: `docs/agents/writing-docs.md` (use that repo-root path when linking from the PR body).
+Product-doc honesty for **this** PR (feature PRs almost always fill this). Guide: `docs/agents/writing-docs.md`.
+
+List paths touched (or “none — Docs N/A why: …”) in one line under the checks:
+
+<!-- e.g. Updated: docs/agents/prd.md, docs/agents/client.md, AGENTS.md, docs/overview.md, README.md -->
 
 - [ ] Behavior, API, env, ports, Compose, or product rules changed → updated the **canonical** page under `docs/agents/` (or root `AGENTS.md`)
 - [ ] Newcomer-facing story/diagram would otherwise lie → updated `docs/overview.md`, `docs/architecture.md`, and/or `docs/getting-started.md`

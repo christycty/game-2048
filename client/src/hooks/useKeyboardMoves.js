@@ -7,6 +7,18 @@ const KEY_DIRECTIONS = {
     ArrowDown: "down",
 };
 
+/** Skip board moves while typing in a field (caret / select still use arrows). */
+function isEditableKeyboardTarget(target) {
+    if (!(target instanceof Element)) {
+        return false;
+    }
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true;
+    }
+    return Boolean(target.isContentEditable);
+}
+
 /**
  * Arrow keys → onMove(direction).
  *
@@ -24,6 +36,7 @@ export function useKeyboardMoves({ onMove }) {
         function onKeyDown(event) {
             const direction = KEY_DIRECTIONS[event.key];
             if (!direction) return;
+            if (isEditableKeyboardTarget(event.target)) return;
             event.preventDefault();
             onMoveRef.current(direction);
         }

@@ -25,6 +25,7 @@ export function useMoveController({
     abortInFlightSuggest,
     stopAutoPlayRef,
     handleSuggestRef,
+    onGameFinish,
 }) {
     const moveTokenRef = useRef(0);
     const settleTimerRef = useRef(null);
@@ -114,6 +115,7 @@ export function useMoveController({
                 setLost(Boolean(result.lost));
                 setBusy(false);
                 clearSuggestion();
+                onGameFinish?.({ score: nextScore });
                 stopAutoPlayRef.current();
                 return;
             }

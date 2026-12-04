@@ -75,6 +75,7 @@ beforeEach(() => {
     applyMove.mockReset();
     suggestMove.mockReset();
     createInitialTiles.mockReturnValue(opening);
+    localStorage.clear();
     // The clock stays still until a test moves it past the end of the slide.
     vi.useFakeTimers();
 });
@@ -2755,4 +2756,213 @@ test("fallback retry budget resets after a successful move and after New Game", 
         await Promise.resolve();
     });
     expectStoppedControls({ status: HINT_SUGGEST_FAILED });
+});
+
+function leaderboardRows() {
+    return [...document.querySelectorAll(".leaderboard-row")].map((row) => ({
+        rank: row.querySelector(".leaderboard-rank")?.textContent,
+        name: row.querySelector(".leaderboard-name")?.textContent,
+        score: row.querySelector(".leaderboard-score")?.textContent,
+    }));
+}
+
+test("arrow keys in the Name field do not move the board", () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 0,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+
+    render(<App />);
+    const nameInput = screen.getByRole("textbox", { name: "Player name" });
+    nameInput.focus();
+    fireEvent.keyDown(nameInput, { key: "ArrowLeft" });
+    fireEvent.keyDown(nameInput, { key: "ArrowRight" });
+    fireEvent.keyDown(nameInput, { key: "ArrowUp" });
+    fireEvent.keyDown(nameInput, { key: "ArrowDown" });
+    expect(applyMove).not.toHaveBeenCalled();
+});
+
+test("a finished loss records a leaderboard row with the default name", () => {
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: resolved,
+        resolvedTiles: resolved,
+        lost: true,
+        won: false,
+    });
+
+    render(<App />);
+    press("ArrowUp");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+
+    expect(screen.getByText("Game over")).toBeTruthy();
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "4" }]);
+});
+
+test("new game during settle of a would-be finish does not append a Top scores row", () => {
+    createInitialTiles.mockReset();
+    createInitialTiles.mockReturnValueOnce(opening).mockReturnValueOnce(restarted);
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: resolved,
+        resolvedTiles: resolved,
+        lost: true,
+        won: false,
+    });
+
+    render(<App />);
+    press("ArrowUp");
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+
+    expect(screen.queryByText("Game over")).toBeNull();
+    expect(leaderboardRows()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Top scores" })).toBeNull();
+});
+
+test("a finished win records a leaderboard row with the typed name", () => {
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2048 }];
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 2048,
+        visualTiles: resolved,
+        resolvedTiles: resolved,
+        lost: false,
+        won: true,
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Player name" }), {
+        target: { value: "Ada" },
+    });
+    press("ArrowLeft");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+
+    expect(screen.getByText("You win!")).toBeTruthy();
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Ada", score: "2048" }]);
+});
+
+test("a second finish ranks higher scores above lower scores", () => {
+    createInitialTiles.mockReset();
+    createInitialTiles.mockReturnValueOnce(opening).mockReturnValueOnce(restarted);
+    const lowResolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove
+        .mockReturnValueOnce({
+            moved: true,
+            scoreGained: 4,
+            visualTiles: lowResolved,
+            resolvedTiles: lowResolved,
+            lost: true,
+            won: false,
+        })
+        .mockReturnValueOnce({
+            moved: true,
+            scoreGained: 100,
+            visualTiles: [{ id: 9, row: 2, col: 2, value: 8, sliding: true }],
+            resolvedTiles: restarted,
+            lost: true,
+            won: false,
+        });
+
+    render(<App />);
+    press("ArrowUp");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Player", score: "4" }]);
+    expect(scoreValue("BEST")).toBe("4");
+
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Player name" }), {
+        target: { value: "Ada" },
+    });
+    press("ArrowLeft");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+
+    expect(scoreValue("BEST")).toBe("100");
+    expect(leaderboardRows()).toEqual([
+        { rank: "1", name: "Ada", score: "100" },
+        { rank: "2", name: "Player", score: "4" },
+    ]);
+});
+
+test("new game keeps leaderboard rows and the typed name", () => {
+    createInitialTiles.mockReset();
+    createInitialTiles.mockReturnValueOnce(opening).mockReturnValueOnce(restarted);
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove
+        .mockReturnValueOnce({
+            moved: true,
+            scoreGained: 12,
+            visualTiles: resolved,
+            resolvedTiles: resolved,
+            lost: true,
+        })
+        .mockReturnValueOnce({
+            moved: true,
+            scoreGained: 0,
+            visualTiles: [{ id: 9, row: 2, col: 2, value: 8, sliding: true }],
+            resolvedTiles: restarted,
+            lost: false,
+        });
+
+    render(<App />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Player name" }), {
+        target: { value: "Bea" },
+    });
+    press("ArrowUp");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    expect(leaderboardRows()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    expect(screen.queryByText("Game over")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Player name" }).value).toBe("Bea");
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Bea", score: "12" }]);
+});
+
+test("remount hydrates leaderboard, best, and name from localStorage", () => {
+    const resolved = [{ id: 1, row: 0, col: 0, value: 2 }];
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 8,
+        visualTiles: resolved,
+        resolvedTiles: resolved,
+        lost: true,
+        won: false,
+    });
+
+    const { unmount } = render(<App />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Player name" }), {
+        target: { value: "Cy" },
+    });
+    press("ArrowUp");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Cy", score: "8" }]);
+    expect(scoreValue("BEST")).toBe("8");
+
+    unmount();
+    render(<App />);
+    expect(screen.getByRole("textbox", { name: "Player name" }).value).toBe("Cy");
+    expect(scoreValue("BEST")).toBe("8");
+    expect(leaderboardRows()).toEqual([{ rank: "1", name: "Cy", score: "8" }]);
 });

@@ -7,12 +7,12 @@ Product rules for implementers and agents. Human-oriented narrative: [../overvie
 ## Goals
 
 1. Play 2048 per the product rules: start with a random count of 2s (1–16), slide and merge, spawn after each successful move, hard win at 2048 / lose when no moves.
-2. Keep the surface small: current score, best score for the session, and new game. No undo, accounts, or leaderboard.
+2. Keep the surface small: current score, device-local best, top-10 finished scores (this browser), and new game. No undo or accounts.
 3. Offer optional AI help: the player picks a suggestion style, asks for a move, sees the recommendation, and either confirms with **Play** or starts **Auto Play**.
 
 ## Who it is for
 
-Someone who wants a local or self-hosted 2048 session with an optional coach. There is no multiplayer, login, or shared ranking.
+Someone who wants a local or self-hosted 2048 session with an optional coach. There is no multiplayer, login, or ranking shared across devices or sessions.
 
 ## Core game
 
@@ -26,15 +26,24 @@ Someone who wants a local or self-hosted 2048 session with an optional coach. Th
 | After a successful move | One new tile appears on a random empty cell: usually a **2**, sometimes a **4**. A move that does not change the board does nothing. |
 | Win | Any tile reaches **2048**. The board shows **You win!** and input stops; win takes precedence over loss if the spawn fills the board. |
 | Loss | No empty cell and no two equal neighbors can merge. The board shows game over. Input no longer moves tiles. |
-| New Game | Clears the board and current score, deals a fresh start, keeps best score for this page session. |
+| New Game | Clears the board and current score, deals a fresh start, keeps device-local BEST, top-score rows, and the player name. |
 
-Help on the page explains arrow keys or swipe, AI preview (Expectimax without setup; LLM via Ollama), and Auto Play. Best score is for the current browser session only; a reload resets it.
+Help on the page explains arrow keys or swipe, AI preview (Expectimax without setup; LLM uses Ollama), and Auto Play. BEST, top scores, and the last player name persist in this browser via `localStorage` (not cloud).
 
 ## Scoring
 
 - **SCORE** is the sum of merge values in the current game.
-- **BEST** is the highest SCORE reached since the page was loaded.
+- **BEST** is the highest SCORE reached on this device (survives reload and New Game).
 - Starting a new game does not lower BEST.
+
+## Top scores (device-local)
+
+- **Scope:** Up to **10** finished runs in **this browser** (`localStorage`; survives reload). No server API, accounts, or cloud sync.
+- **Row:** Final **score**, a short **name** (header field, max 12 characters trimmed; empty defaults to **Player** when recording), and an **ISO timestamp**. Tied scores sort above lower scores; same score ranks earlier finish above later finish.
+- **When to record:** Once per finished run, when win or loss **settles** (same moment score is final for that run)—not on every move and not when starting New Game mid-run.
+- **Dedup:** Each finished run adds one row (even when scores tie).
+- **New Game** clears the board and current score but **does not** clear top-score rows or the name field.
+- **UI:** Compact **Name** field under the title/score header; quiet **Top scores** disclosure below the action panel (text + chevron); **hidden while empty**; rank · name · score; toggle exposes `aria-expanded`.
 
 ## AI suggestions
 
@@ -78,7 +87,7 @@ AI is unavailable when the game is over, while a move animation is playing, whil
 ## What we are not building (for now)
 
 - Undo / redo
-- Leaderboards or cloud-saved best scores
+- Cloud-saved or cross-device leaderboards or best scores
 - Accounts, auth, or billing
 - Multiplayer or shared rooms
 - Deep tournament-strength search (expectimax stays shallow for a fast suggestion)
@@ -89,7 +98,8 @@ AI is unavailable when the game is over, while a move animation is playing, whil
 A release matches this product when:
 
 - A new visitor can start a game, move with keys or swipe, see score update, win or lose, and start over without confusion.
-- Best score survives New Game within the same page load and resets on full reload.
+- Best score and top-score rows survive New Game and full reload in the same browser; at most 10 rows, ranked by score with name.
+- After a win or loss settles, the finished run appears under **Top scores** (rank, name, score); New Game keeps prior rows and the typed name.
 - The player can request an LLM or Expectimax suggestion, read the reason when one is returned, confirm with **Play**, and see that move applied like any other move.
 - The player can start **Auto Play** in the selected mode, watch usable suggestions apply in a loop, and stop with **Stop**, New Game, a manual move, win or loss, or a failed suggestion. Abort / server cancel during Thinking ends the loop without a failure hint.
 - A failed or unusable suggestion leaves the board unchanged and shows a clear failure message (including a distinct rate-limit message). Abort is silent (not a failure message).
@@ -98,5 +108,4 @@ A release matches this product when:
 ## Open product decisions
 
 - Whether expectimax should search deeper (or expose more of the heuristic) for stronger play.
-- Whether best score should persist across reloads.
 - Whether a future host should add auth or a public demo URL—rate limiting already bounds model spend; auth and a public URL are still out of scope.

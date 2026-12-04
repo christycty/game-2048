@@ -64,12 +64,12 @@ Where product rules are silent, classic 2048 decides. Where they conflict, the p
 - **Spawn:** one tile on a uniformly random empty cell, a `2` 90% of the time and a `4` 10% of the time. A move that changes nothing spawns nothing and scores nothing.
 - **Merging:** each tile merges at most once per move, and pairs nearest the move direction merge first (`[2,2,2,2]` left → `[4,4,_,_]`).
 - **Win is a hard stop:** the game ends on the move that makes a 2048 tile. There is no "keep playing". If that move also fills the board, the win still counts.
-- **Score:** the sum of merged values (as in classic 2048). Best score lasts for the page session only.
+- **Score:** the sum of merged values (as in classic 2048). Best score and top finishes persist in this browser (`localStorage`).
 - **API board format:** `0` stands for an empty cell (some write-ups use `null`). The server accepts only 4×4 boards whose tiles are `0` or powers of two.
 - **AI suggestions are advisory.** The player confirms with **Play** or ignores the hint. The server checks every move for legality before returning it. When the LLM fails after retries, the server returns a deterministic legal move marked `source: "fallback"`, and the UI says the AI could not suggest rather than presenting it as advice.
 - **Two AI modes.** The LLM is the primary mode because the coach is framed as an AI model. Expectimax is a depth-limited search that plays noticeably better than a small local model, so it is offered alongside.
 - **Local model only:** Ollama on the host, with no API keys anywhere. A remote provider would be another `LlmClient` implementation.
-- **No accounts or persistence:** games are not saved, and there is no auth. Multiple browser sessions can share one API (spend and capacity caps are process-wide, not per player). Undo and leaderboards are out of scope.
+- **No accounts or cloud persistence:** games are not saved server-side, and there is no auth. A **device-local** top-10 of finished scores (plus BEST and player name) lives in `localStorage`. Multiple browser sessions can share one API (spend and capacity caps are process-wide, not per player). Undo and cross-device leaderboards are out of scope.
 
 ## Production readiness
 

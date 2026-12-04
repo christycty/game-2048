@@ -1,0 +1,89 @@
+.leaderboard {
+    width: 100%;
+    max-width: 280px;
+    margin: 14px auto 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.leaderboard-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin: 0;
+    padding: 4px 2px;
+    border: none;
+    border-bottom: 1px solid #bbada0;
+    border-radius: 0;
+    background: transparent;
+    color: #776e65;
+    font: inherit;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.leaderboard-toggle:hover {
+    color: #5c554e;
+}
+
+.leaderboard-toggle:focus-visible {
+    outline: 2px solid #8f7a66;
+    outline-offset: 3px;
+}
+
+.leaderboard-chevron {
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #bbada0;
+}
+
+.leaderboard-list {
+    margin: 0;
+    padding: 2px 0 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* Author `display: flex` otherwise overrides the HTML `hidden` attribute. */
+.leaderboard-list[hidden] {
+    display: none;
+}
+
+.leaderboard-row {
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: #bbada0;
+    font-size: 14px;
+    font-weight: bold;
+    color: #f9f6f2;
+}
+
+.leaderboard-rank {
+    text-align: center;
+    color: #eee4da;
+}
+
+.leaderboard-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.leaderboard-score {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+}

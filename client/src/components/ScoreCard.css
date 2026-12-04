@@ -1,3 +1,10 @@
+.scorecard-header {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
 .scorecard-background {
     position: relative;
     box-sizing: border-box;
@@ -6,6 +13,59 @@
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.player-name-field {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    width: min(200px, 56%);
+    margin: 0;
+    padding: 6px 10px 8px;
+    border-radius: 6px;
+    background: #bbada0;
+}
+
+.player-name-label {
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #eee4da;
+}
+
+.player-name-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    font: inherit;
+    font-size: clamp(16px, 5cqw, 22px);
+    font-weight: bold;
+    line-height: 1.1;
+    color: #ffffff;
+    outline: none;
+}
+
+.player-name-input::placeholder {
+    color: #eee4da;
+    font-weight: bold;
+    opacity: 0.85;
+}
+
+.player-name-input:focus-visible {
+    outline: none;
+}
+
+.player-name-field:focus-within {
+    outline: 2px solid #8f7a66;
+    outline-offset: 3px;
 }
 
 .game-title {

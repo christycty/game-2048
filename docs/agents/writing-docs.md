@@ -54,7 +54,7 @@ If a human section has **no diagram and more than ~15 lines**, it probably belon
 
 **Prefer:**
 
-- Constraints and invariants (“prod API unpublished”, “best score is session-only”)
+- Constraints and invariants (“prod API unpublished”, “best score is device-local, not cloud”)
 - Tables for behavior, HTTP, settings, layout
 - “Not built yet” / “Not in this layout” sections
 - Commands that actually run in this repo
@@ -92,7 +92,9 @@ Short anti-pattern notes under `docs/agents/review-patterns/` are encouraged. Pr
 
 If behavior, API shapes, env names, ports, Compose, or product non-goals change, update the **canonical agent page in the same PR**. Touch human pages only when a newcomer’s story or diagram would otherwise lie.
 
-PR authors fill the Docs section in [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md). Mark **Docs N/A** only for changes that do not affect users, runtime, or product rules (and say why).
+PR authors fill **## Docs** in [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md). Mark **Docs N/A** only for changes that do not affect users, runtime, or product rules (and say why).
+
+Do not confuse Verify → **Docs-only PR verify** (rare: the whole PR is documentation) with **## Docs** (product-doc checklist on feature PRs). Mixed feature+docs PRs leave Docs-only unchecked (“see ## Docs”) and still list updated paths in **Summary** and under **## Docs**.
 
 ### PR Verify screenshots
 
