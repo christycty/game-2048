@@ -24,8 +24,9 @@ Package name: `game-2048-server`. Entry: `app.main:app`. Python ≥ 3.11 (images
 
 | Path | Role |
 |---|---|
-| `app/main.py` | App factory, CORS, hard-ceiling + per-mode in-flight gates (LLM + Expectimax), disconnect-cancel middleware (pump diagram in module docstring), `/health`, `/suggest` (async; spend refund via `_release_spend_token`), `/client-events`, `/metrics`. |
-| `app/schemas.py` | Request and response models. Tile and mode validation. |
+| `app/main.py` | App factory, CORS, hard-ceiling + per-mode in-flight gates (LLM + Expectimax), disconnect-cancel middleware (pump diagram in module docstring), `/health`, `/suggest` (async; spend refund via `_release_spend_token`), `/client-events`, `/replays`, `/metrics`. |
+| `app/schemas.py` | Request and response models. Tile, mode, and replay payload validation. |
+| `app/replay_store.py` | SQLite opaque replay blobs (`id`, JSON payload, `expires_at`); lazy TTL purge. |
 | `app/suggester.py` | Mode dispatch, LLM retries, fallback, expectimax search; honors per-request cancel. |
 | `app/expectimax.py` | Depth-limited expectimax with spawn chance nodes; checks cancel between depths and inside chance/max nodes. |
 | `app/moves.py` | Slide/merge rules; shared `DIRECTIONS` / `FALLBACK_ORDER` / `legal_moves` / `first_legal_move` (suggester + expectimax + LLM parse). |
@@ -44,6 +45,8 @@ Package name: `game-2048-server`. Entry: `app.main:app`. Python ≥ 3.11 (images
 | `GET` | `/metrics` | Prometheus text | Always on. GenAI + FastAPI HTTP series; inventory in [telemetry.md](telemetry.md). Not traced. |
 | `POST` | `/suggest` | `SuggestResponse` | Handler order: Pydantic `422` (before either gate; does not consume caps) → that mode’s hard-ceiling sliding window `429` + `Retry-After` + `detail: "too many suggestions"` + `X-Suggest-Limit: spend` → that mode’s in-flight capacity acquire `429` + `Retry-After: 1` + `detail: "model busy"` + `X-Suggest-Limit: capacity` (refunds the hard-ceiling hit if capacity is full; LLM and Expectimax gates are independent) → suggester → `409` when no legal move → `200` with `SuggestResponse`. Both reject paths increment `suggest_limit_reject_total{reason}`. Accepts W3C `traceparent` (FastAPI OTel extract). `499` when the client disconnects / cancels mid-run (best-effort if already gone); `499`, `409` (`NoLegalMove`), and unexpected pre-suggester errors before model/search work runs all refund that request’s hard-ceiling spend token (`_release_spend_token`), and the in-flight capacity slot is always freed in `finally`. |
 | `POST` | `/client-events` | empty `204` | Browser beacon `{ "outcome": "fail" \| "rate_limit" \| "model_busy" \| "cancel" }` → `client_suggest_outcome_total`. Handler order: Pydantic `422` (does not consume the beacon cap) → process-wide beacon rate limit `429` + `Retry-After` (no scrape bump) → `204`. Not traced. |
+| `POST` | `/replays` | `201` `{ "id" }` | Anonymous Save/Share body: `schema_version`, `seed`, `moves` (≥1), `status` (`in_progress` \| `won` \| `lost`), optional `score`. Schema `422` → `replay_store_total{rejected}`; process-wide POST rate limit `429` → `rate_limited`; oversize body `422`; else SQLite insert + `ok`. Separate from suggest/beacon buckets. |
+| `GET` | `/replays/{id}` | `ReplayPayload` | Hit → `replay_fetch_total{ok}`; missing/expired → `404` + `not_found`; light GET rate limit `429` → `rate_limited`. Default HTTP spans (not GenAI). |
 
 Concurrent clients share one process (FastAPI threadpool + process-wide rate limiters + per-mode in-flight gates). Cancel is **per request**: `DisconnectCancelMiddleware` tees ASGI receive for `/suggest` and sets that request’s `threading.Event` on `http.disconnect`. Each Ollama attempt uses its own `httpx.AsyncClient`; cancel cancels that attempt’s asyncio task so a blocked `post` unblocks without touching sibling suggests.
 
@@ -130,6 +133,11 @@ Loaded from the environment and optional `server/.env` (Compose does not use tha
 | `EXPECTIMAX_MAX_IN_FLIGHT` | `4` | 1–8; concurrent Expectimax searches (CPU; matches ~4 demo tabs) |
 | `CLIENT_EVENTS_RATE_LIMIT_REQUESTS` | `60` | 1–600; process-wide `/client-events` integrity cap |
 | `CLIENT_EVENTS_RATE_LIMIT_WINDOW_SECONDS` | `60` | 1–3600; beacon window (separate from suggest) |
+| `REPLAY_DB_PATH` | `data/replays.sqlite3` | SQLite file for opaque Save/Share blobs |
+| `REPLAY_TTL_SECONDS` | `86400` | 1–30d; expired ids → 404 |
+| `REPLAY_RATE_LIMIT_REQUESTS` | `30` | 1–600; POST `/replays` cap |
+| `REPLAY_RATE_LIMIT_WINDOW_SECONDS` | `60` | 1–3600; shared window for replay POST/GET |
+| `REPLAY_GET_RATE_LIMIT_REQUESTS` | `120` | 1–600; GET `/replays/{id}` cap |
 | `CLIENT_HOST_PORT` | `5173` | 1–65535; CORS allowlist |
 | `EXPORT_TRACES` | `false` | Gates **OTLP export** only (instrumentation still loads when `false`). Opt in when a collector runs; host uvicorn and Compose read this env (see [runtime.md](runtime.md)). CI pytest and smoke `docker run` keep it `false`. Metrics / `GET /metrics` stay on regardless. |
 | `PHOENIX_COLLECTOR_ENDPOINT` | `http://localhost:6006` | Host process default; exporter posts to `{endpoint}/v1/traces` (or a full traces URL). Compose uses `COMPOSE_PHOENIX_COLLECTOR_ENDPOINT`. |
@@ -177,4 +185,4 @@ Run from `server/` after `pip install -e ".[dev]"` (or `uv sync --extra dev`). G
 
 ## Not built yet
 
-There is no player auth or per-player quota (suggestion and beacon caps are process-wide). The API does not persist games. Expectimax depth stays shallow for latency, not tournament strength.
+There is no player auth or per-player quota (suggestion, beacon, and replay caps are process-wide). Replay rows live in a single-process SQLite file with TTL (survives restart; not multi-instance shared; not S3). Expectimax depth stays shallow for latency, not tournament strength. Full board re-sim on write is deferred.

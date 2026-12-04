@@ -124,3 +124,30 @@
     display: flex;
     justify-content: center;
 }
+
+.replay-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.action-button-replay {
+    width: min(200px, 80%);
+    background: #776e65;
+}
+
+.action-button-replay:hover:not(:disabled) {
+    background: #8f7a66;
+}
+
+.replay-message {
+    margin: 0;
+    max-width: 100%;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #776e65;
+    overflow-wrap: anywhere;
+}

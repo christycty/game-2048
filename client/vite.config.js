@@ -24,6 +24,10 @@ export default defineConfig(({ mode }) => {
         '/client-events': {
           target: process.env.API_PROXY_TARGET || `http://127.0.0.1:${apiPort}`,
         },
+        // Prefix: GET /replays/{id} as well as POST /replays.
+        '/replays': {
+          target: process.env.API_PROXY_TARGET || `http://127.0.0.1:${apiPort}`,
+        },
       },
       watch: {
         usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',

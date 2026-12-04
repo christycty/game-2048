@@ -9,10 +9,11 @@ Product rules for implementers and agents. Human-oriented narrative: [../overvie
 1. Play 2048 per the product rules: start with a random count of 2s (1–16), slide and merge, spawn after each successful move, hard win at 2048 / lose when no moves.
 2. Keep the surface small: current score, best score for the session, and new game. No undo, accounts, or leaderboard.
 3. Offer optional AI help: the player picks a suggestion style, asks for a move, sees the recommendation, and either confirms with **Play** or starts **Auto Play**.
+4. Let players **Save** mid-game or **Share** a finished run via an anonymous server link (opaque id, TTL); open `?resume=` to continue or `?replay=` to watch.
 
 ## Who it is for
 
-Someone who wants a local or self-hosted 2048 session with an optional coach. There is no multiplayer, login, or shared ranking.
+Someone who wants a local or self-hosted 2048 session with an optional coach. There is no multiplayer, login, or shared ranking. Anonymous Save/Share links are optional, not accounts.
 
 ## Core game
 
@@ -75,12 +76,21 @@ AI is unavailable when the game is over, while a move animation is playing, whil
 - The player is never forced to accept a suggestion or keep Auto Play running; Stop and manual moves always reclaim control.
 - There are no user accounts; suggestions are not tied to identity or saved history.
 
+## Save / Share / resume / watch
+
+- Live play uses a **seeded PRNG** so a run can be reconstructed from `seed` + successful move directions.
+- **Save** (mid-game, after ≥1 successful move) uploads that payload and copies a `?resume=<id>` link.
+- **Share** (after win/loss) uploads, copies, and **shows** a `?replay=<id>` watch link.
+- Opening `?resume=` hydrates the board and continues interactive play; `?replay=` watches the recorded moves (pause / step / speed; no input / AI). **New Game** exits watch/resume query mode.
+- Storage is anonymous SQLite on the API host with TTL; process restart keeps rows; expiry and rate limits apply. Not accounts, not live multiplayer rooms.
+
 ## What we are not building (for now)
 
 - Undo / redo
 - Leaderboards or cloud-saved best scores
 - Accounts, auth, or billing
-- Multiplayer or shared rooms
+- Multiplayer or live shared rooms
+- Permanent cloud object storage (e.g. S3) — local SQLite + TTL only
 - Deep tournament-strength search (expectimax stays shallow for a fast suggestion)
 - Mobile app stores or native shells (browser only)
 
@@ -94,6 +104,7 @@ A release matches this product when:
 - The player can start **Auto Play** in the selected mode, watch usable suggestions apply in a loop, and stop with **Stop**, New Game, a manual move, win or loss, or a failed suggestion. Abort / server cancel during Thinking ends the loop without a failure hint.
 - A failed or unusable suggestion leaves the board unchanged and shows a clear failure message (including a distinct rate-limit message). Abort is silent (not a failure message).
 - Expectimax returns a legal search move with a short reason comparing each other direction to the chosen move (`not possible`, score gap, `ties`, `wins`, or `loses`).
+- The player can Save mid-game and reopen via `?resume=`, or Share a finished run and watch via `?replay=`, within the configured TTL.
 
 ## Open product decisions
 

@@ -1,0 +1,50 @@
+.replay-controls {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 4px;
+}
+
+.replay-controls-row {
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.replay-control-button {
+    width: min(72px, 28%);
+    min-width: 52px;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.replay-control-play {
+    width: min(124px, 40%);
+    font-size: 16px;
+}
+
+.replay-controls-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.replay-control-speed {
+    width: auto;
+    min-width: 56px;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+.replay-controls-progress {
+    font-size: 13px;
+    font-weight: bold;
+    color: #776e65;
+}

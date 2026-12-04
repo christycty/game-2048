@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.jsx";
 import { suggestMove, SuggestError, LIMIT_CAPACITY, LIMIT_SPEND } from "./suggest/api";
+import { createReplay, copyText, fetchReplay, ReplayApiError } from "./replay/api";
 import {
     applyMove,
     AUTO_PLAY_CAPACITY_MAX_RETRIES,
@@ -34,6 +35,16 @@ vi.mock("./suggest/api", async () => {
     return {
         ...actual,
         suggestMove: vi.fn(),
+    };
+});
+
+vi.mock("./replay/api", async () => {
+    const actual = await vi.importActual("./replay/api");
+    return {
+        ...actual,
+        createReplay: vi.fn(),
+        copyText: vi.fn(),
+        fetchReplay: vi.fn(),
     };
 });
 
@@ -74,6 +85,13 @@ beforeEach(() => {
     createInitialTiles.mockReset();
     applyMove.mockReset();
     suggestMove.mockReset();
+    createReplay.mockReset();
+    copyText.mockReset();
+    fetchReplay.mockReset();
+    createReplay.mockResolvedValue({ id: "replay-test-id" });
+    copyText.mockResolvedValue(undefined);
+    fetchReplay.mockRejectedValue(new ReplayApiError("not found", { status: 404 }));
+    window.history.replaceState({}, "", "/");
     createInitialTiles.mockReturnValue(opening);
     // The clock stays still until a test moves it past the end of the slide.
     vi.useFakeTimers();
@@ -100,7 +118,7 @@ test("a move scores after the slide and ignores input until then", () => {
     press("ArrowDown");
 
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expect(scoreValue("SCORE")).toBe("0");
     expect(document.querySelector(".tile-inner").textContent).toBe("8");
     expect(document.querySelector(".tile").className).not.toContain("tile-merged");
@@ -117,7 +135,7 @@ test("a move scores after the slide and ignores input until then", () => {
 
     press("ArrowLeft");
     expect(applyMove).toHaveBeenCalledTimes(2);
-    expect(applyMove).toHaveBeenLastCalledWith(resolved, "left");
+    expect(applyMove).toHaveBeenLastCalledWith(resolved, "left", expect.any(Function));
 });
 
 test("a swipe uses the same move path as the arrow keys", () => {
@@ -136,7 +154,7 @@ test("a swipe uses the same move path as the arrow keys", () => {
     fireEvent.pointerUp(board, { clientX: 100, clientY: 40, pointerId: 1, pointerType: "touch" });
 
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expect(document.querySelector(".tile-inner").textContent).toBe("8");
 });
 
@@ -208,7 +226,7 @@ test("a new game drops a slide that has not finished", () => {
     expect(screen.queryByText("2")).toBeNull();
 
     press("ArrowLeft");
-    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left");
+    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left", expect.any(Function));
 });
 
 test("a lost game ignores later moves", () => {
@@ -296,7 +314,7 @@ test("a new game clears a win and accepts another move", () => {
     expect(screen.queryByText("You win!")).toBeNull();
 
     press("ArrowLeft");
-    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left");
+    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left", expect.any(Function));
 });
 
 test("a new game shows the opening deal size from createInitialTiles", () => {
@@ -371,7 +389,7 @@ test("a new game clears a loss and accepts another move", () => {
     expect(screen.queryByText("Game over")).toBeNull();
 
     press("ArrowLeft");
-    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left");
+    expect(applyMove).toHaveBeenLastCalledWith(restarted, "left", expect.any(Function));
 });
 
 test("the AI control is active when the board can still move", () => {
@@ -461,7 +479,7 @@ test("applying an AI suggestion plays the pending move", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Play Right" }));
 
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expect(screen.queryByRole("button", { name: "Play Right" })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
 });
@@ -635,7 +653,7 @@ test("a player move during an AI request drops the late suggestion", async () =>
 
     expect(seenSignal.aborted).toBe(true);
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     // Board-changing move bumps the suggest token; fail/rate_limit must not beacon.
     expect(shouldReportOutcome()).toBe(false);
 
@@ -791,7 +809,7 @@ test("auto play applies a suggestion without waiting for Play", async () => {
             shouldReportOutcome: expect.any(Function),
         }),
     );
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expect(screen.queryByRole("button", { name: /Play / })).toBeNull();
     expect(screen.getByRole("button", { name: "Stop" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("radio", { name: "Expectimax" }).checked).toBe(true);
@@ -921,7 +939,7 @@ test("auto play requests another suggestion after the slide settles", async () =
     });
 
     expect(applyMove).toHaveBeenCalledTimes(2);
-    expect(applyMove).toHaveBeenLastCalledWith(afterFirst, "down");
+    expect(applyMove).toHaveBeenLastCalledWith(afterFirst, "down", expect.any(Function));
     expect(screen.getByRole("status").textContent).toBe("Suggested: Down.");
 });
 
@@ -1249,7 +1267,7 @@ test("auto play applies a pending suggestion then continues", async () => {
     expect(screen.getByRole("button", { name: "Play Right" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Auto Play" }));
 
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expect(screen.getByRole("radio", { name: "LLM" }).checked).toBe(true);
     expect(screen.queryByRole("button", { name: /Play / })).toBeNull();
 
@@ -1272,7 +1290,7 @@ test("auto play applies a pending suggestion then continues", async () => {
             shouldReportOutcome: expect.any(Function),
         }),
     );
-    expect(applyMove).toHaveBeenLastCalledWith(afterPending, "down");
+    expect(applyMove).toHaveBeenLastCalledWith(afterPending, "down", expect.any(Function));
 });
 
 test("a blocked pending move when starting auto play stops the loop", async () => {
@@ -1300,7 +1318,7 @@ test("a blocked pending move when starting auto play stops the loop", async () =
     expect(screen.getByRole("button", { name: "Play Right" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Auto Play" }));
 
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expectStoppedControls({ status: HINT_SUGGEST_FAILED });
 });
 
@@ -1326,7 +1344,7 @@ test("a blocked auto-applied suggestion stops the loop", async () => {
         await Promise.resolve();
     });
 
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expectStoppedControls({ status: HINT_SUGGEST_FAILED });
 });
 
@@ -1859,7 +1877,7 @@ test("manual move during retry backoff invalidates the retry token, clears statu
     press("ArrowDown");
     // Proves abortInFlightSuggest ran before stopAutoPlay cleared retryTimerRef.
     expect(seenShouldReport()).toBe(false);
-    expect(applyMove).toHaveBeenCalledWith(expect.anything(), "down");
+    expect(applyMove).toHaveBeenCalledWith(expect.anything(), "down", expect.any(Function));
     expectStoppedControls({ aiDisabled: true, autoDisabled: true, status: null });
 
     await act(async () => {
@@ -1897,7 +1915,7 @@ test("applying a pending suggestion that does not move clears Play and reports f
     fireEvent.click(screen.getByRole("button", { name: "Play Right" }));
 
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenCalledWith(opening, "right", expect.any(Function));
     expectStoppedControls({ status: HINT_SUGGEST_FAILED });
 });
 
@@ -2165,7 +2183,7 @@ test("manual move during the post-settle auto play gap takes control and cancels
     expect(screen.getByRole("status").textContent).toBe("Suggested: Right. ok");
     press("ArrowDown");
 
-    expect(applyMove).toHaveBeenLastCalledWith(afterAuto, "down");
+    expect(applyMove).toHaveBeenLastCalledWith(afterAuto, "down", expect.any(Function));
     expectStoppedControls({ aiDisabled: true, autoDisabled: true, status: null });
 
     await act(async () => {
@@ -2322,7 +2340,7 @@ test("a blocked manual move during auto play Thinking preserves the in-flight re
     });
 
     expect(applyMove).toHaveBeenCalledTimes(2);
-    expect(applyMove).toHaveBeenLastCalledWith(opening, "right");
+    expect(applyMove).toHaveBeenLastCalledWith(opening, "right", expect.any(Function));
     expect(screen.getByRole("status").textContent).toBe("Suggested: Right. ok");
 });
 
@@ -2603,7 +2621,7 @@ test("a swipe started before New Game does not move the new board on pointerUp",
         pointerType: "touch",
     });
     expect(applyMove).toHaveBeenCalledTimes(1);
-    expect(applyMove).toHaveBeenCalledWith(restarted, "right");
+    expect(applyMove).toHaveBeenCalledWith(restarted, "right", expect.any(Function));
 });
 
 test("AI mode fieldset stays disabled across Auto Play phases and ignores mode changes while running", async () => {
@@ -2755,4 +2773,186 @@ test("fallback retry budget resets after a successful move and after New Game", 
         await Promise.resolve();
     });
     expectStoppedControls({ status: HINT_SUGGEST_FAILED });
+});
+
+test("Save uploads in-progress seed+moves and copies a resume link", async () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+    render(<App />);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+    press("ArrowRight");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => {
+        await Promise.resolve();
+    });
+
+    expect(createReplay).toHaveBeenCalledTimes(1);
+    const payload = createReplay.mock.calls[0][0];
+    expect(payload.status).toBe("in_progress");
+    expect(payload.moves).toEqual(["right"]);
+    expect(typeof payload.seed).toBe("number");
+    expect(copyText).toHaveBeenCalledWith(expect.stringContaining("?resume=replay-test-id"));
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.some((el) => /Resume link copied — .*\?resume=replay-test-id/.test(el.textContent))).toBe(
+        true,
+    );
+});
+
+test("Share after win uploads and copies a watch link; New Game clears Save", async () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 8,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: true,
+    });
+    render(<App />);
+    press("ArrowRight");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(createReplay.mock.calls[0][0].status).toBe("won");
+    expect(copyText).toHaveBeenCalledWith(expect.stringContaining("?replay=replay-test-id"));
+    const shareStatuses = screen.getAllByRole("status");
+    expect(
+        shareStatuses.some((el) => /Share link copied — .*\?replay=replay-test-id/.test(el.textContent)),
+    ).toBe(true);
+
+    createInitialTiles.mockReturnValueOnce(restarted);
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+});
+
+test("watch query loads replay and ignores input until New Game", async () => {
+    window.history.replaceState({}, "", "/?replay=watch-id");
+    fetchReplay.mockResolvedValue({
+        schema_version: 1,
+        seed: 1,
+        moves: [],
+        status: "won",
+        score: 0,
+    });
+    render(<App />);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(fetchReplay).toHaveBeenCalledWith("watch-id");
+    expect(screen.getByText(/Watching replay/)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Replay controls" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Playback speed/ })).toBeTruthy();
+    press("ArrowRight");
+    expect(applyMove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New Game" }));
+    expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.queryByRole("group", { name: "Replay controls" })).toBeNull();
+});
+
+test("resume query hydrates and allows further moves", async () => {
+    window.history.replaceState({}, "", "/?resume=resume-id");
+    fetchReplay.mockResolvedValue({
+        schema_version: 1,
+        seed: 1,
+        moves: ["left"],
+        status: "in_progress",
+        score: 4,
+    });
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+    render(<App />);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(fetchReplay).toHaveBeenCalledWith("resume-id");
+    expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.queryByText(/Loading replay/)).toBeNull();
+    // Deep-link resume strips ?resume= after hydrate (bookmarkable watch keeps ?replay=).
+    expect(window.location.search).not.toContain("resume=");
+    expect(scoreValue("SCORE")).toBe("4");
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    // hydrateRun consumed one applyMove; further play still works.
+    const hydrateCalls = applyMove.mock.calls.length;
+    press("ArrowRight");
+    expect(applyMove.mock.calls.length).toBe(hydrateCalls + 1);
+});
+
+test("missing replay id shows a soft error", async () => {
+    window.history.replaceState({}, "", "/?replay=missing");
+    fetchReplay.mockRejectedValue(new ReplayApiError("not found", { status: 404 }));
+    render(<App />);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Replay not found.")).toBeTruthy();
+    expect(screen.queryByText(/Watching replay/)).toBeNull();
+});
+
+test("Save surfaces URL when clipboard write fails", async () => {
+    applyMove.mockReturnValue({
+        moved: true,
+        scoreGained: 4,
+        visualTiles: opening,
+        resolvedTiles: opening,
+        lost: false,
+        won: false,
+    });
+    copyText.mockRejectedValue(new Error("clipboard unavailable"));
+    render(<App />);
+    press("ArrowRight");
+    act(() => {
+        vi.advanceTimersByTime(SETTLE_MS);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(createReplay).toHaveBeenCalled();
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.some((el) => /Saved — .*\?resume=replay-test-id/.test(el.textContent))).toBe(true);
+});
+
+
+test("corrupt watch payload soft-fails out of watch mode", async () => {
+    window.history.replaceState({}, "", "/?replay=bad");
+    fetchReplay.mockResolvedValue({
+        schema_version: 1,
+        seed: 1,
+        moves: ["sideways"],
+        status: "won",
+        score: 0,
+    });
+    render(<App />);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    // Allow useReplayPlayer effect to run iterateRun and call onError.
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Could not play replay.")).toBeTruthy();
+    expect(screen.queryByText(/Watching replay/)).toBeNull();
+    expect(screen.getByRole("button", { name: "AI" }).disabled).toBe(false);
 });

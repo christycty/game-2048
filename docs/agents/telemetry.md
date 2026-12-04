@@ -58,6 +58,7 @@ App passes `shouldReportOutcome` so abandoned in-flight suggests (stale token af
 | HTTP status rates, API latency | **Grafana** | Aggregates from FastAPI HTTP scrape series |
 | Suggest `source` (`llm` / `fallback` / …) | **Grafana** | API-level scrape counter (HTTP 200 ≠ model win) |
 | Client fail / rate_limit / model_busy / cancel rates | **Grafana** | `client_suggest_outcome_total` from `/client-events` |
+| Replay store / fetch outcomes | **Grafana** / scrape | `replay_store_total{result}` / `replay_fetch_total{result}` (`ok` \| `rejected` \| `not_found` \| `rate_limited`) |
 | Suggest 429 capacity vs spend | **Grafana** | `suggest_limit_reject_total{reason}` |
 | LLM success / error / timeout / cancelled rate | **Grafana** | Per-attempt `request_count` scrape series |
 | LLM duration p50/p95, token burn | **Grafana** | GenAI histogram scrape series |
@@ -119,6 +120,8 @@ Every panel on the provisioned dashboard and the **exact** Prom series suffix it
 | POST /suggest latency | `http_server_duration_milliseconds_bucket` | `histogram_quantile` p50 + p95 · empty when no `/suggest` traffic |
 | In-flight HTTP requests | `http_server_active_requests` | `max_over_time(sum(…)[1m:])` · `http_method="POST"` (proxy for `/suggest`; 1m max retains a scrape that landed mid-call — still often **0** while idle or when `/suggest` finishes between scrapes; single-tab Auto Play is serial — spikes mean multi-tab/overlap; `/health`/`/metrics`/`/client-events` not instrumented) |
 | Client suggest outcomes | `client_suggest_outcome_total` | `sum by (outcome)` · `fail` \| `rate_limit` \| `model_busy` \| `cancel` · rate `> 0` |
+| Replay store | `replay_store_total` | `sum by (result)` · `ok` \| `rejected` \| `rate_limited` · rate `> 0` |
+| Replay fetch | `replay_fetch_total` | `sum by (result)` · `ok` \| `not_found` \| `rate_limited` · rate `> 0` |
 | Suggest limit rejects | `suggest_limit_reject_total` | `sum by (reason)` · `capacity` \| `spend` · rate `> 0` |
 | LLM request success rate | `gen_ai_client_request_count_total` | `success` / (`success`+`error`+`timeout`); cancelled excluded; empty when idle |
 | LLM requests by outcome | `gen_ai_client_request_count_total` | `sum by (gen_ai_request_outcome)` · `success` \| `error` \| `timeout` \| `cancelled` · rate `> 0` |

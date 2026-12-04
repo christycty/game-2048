@@ -20,6 +20,12 @@ function ActionPanel({
     onApplySuggestion,
     canApplySuggestion,
     hint,
+    canSave = false,
+    onSave,
+    canShare = false,
+    onShare,
+    replayBusy = false,
+    replayMessage = null,
 }) {
     return (
         <div className="action-panel">
@@ -78,6 +84,37 @@ function ActionPanel({
                     >
                         Play {capitalize(pendingMove)}
                     </button>
+                </div>
+            )}
+            {(canSave || canShare || replayMessage) && (
+                <div className="replay-actions">
+                    {canSave && (
+                        <button
+                            type="button"
+                            className="action-button action-button-replay"
+                            onClick={onSave}
+                            disabled={replayBusy}
+                            aria-busy={replayBusy || undefined}
+                        >
+                            Save
+                        </button>
+                    )}
+                    {canShare && (
+                        <button
+                            type="button"
+                            className="action-button action-button-replay"
+                            onClick={onShare}
+                            disabled={replayBusy}
+                            aria-busy={replayBusy || undefined}
+                        >
+                            Share
+                        </button>
+                    )}
+                    {replayMessage && (
+                        <p className="replay-message" role="status" aria-live="polite">
+                            {replayMessage}
+                        </p>
+                    )}
                 </div>
             )}
         </div>

@@ -4,6 +4,8 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SpanProcessor
@@ -21,11 +23,27 @@ from app.rate_limit import (
     InFlightGate,
     SuggestRateLimiter,
 )
-from app.schemas import ClientEventRequest, HealthResponse, SuggestRequest, SuggestResponse
+from app.replay_store import ReplayStore
+from app.schemas import (
+    MAX_REPLAY_BODY_BYTES,
+    ClientEventRequest,
+    HealthResponse,
+    ReplayCreateRequest,
+    ReplayCreateResponse,
+    ReplayPayload,
+    SuggestRequest,
+    SuggestResponse,
+)
 from app.suggester import MoveSuggester, NoLegalMove
 from app.telemetry import (
+    REPLAY_RESULT_NOT_FOUND,
+    REPLAY_RESULT_OK,
+    REPLAY_RESULT_RATE_LIMITED,
+    REPLAY_RESULT_REJECTED,
     mark_span_error,
     record_client_suggest_outcome,
+    record_replay_fetch,
+    record_replay_store,
     record_suggest_limit_reject,
     set_json_io,
     setup_telemetry,
@@ -102,6 +120,9 @@ def create_app(
     llm_in_flight: InFlightGate | None = None,
     expectimax_in_flight: InFlightGate | None = None,
     client_events_rate_limiter: SuggestRateLimiter | None = None,
+    replay_store: ReplayStore | None = None,
+    replay_post_rate_limiter: SuggestRateLimiter | None = None,
+    replay_get_rate_limiter: SuggestRateLimiter | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     llm = llm_client or OllamaClient(settings)
@@ -120,6 +141,15 @@ def create_app(
     beacon_limiter = client_events_rate_limiter or SuggestRateLimiter(
         settings.client_events_rate_limit_requests,
         settings.client_events_rate_limit_window_seconds,
+    )
+    store = replay_store or ReplayStore(settings.replay_db_path, settings.replay_ttl_seconds)
+    replay_post_limiter = replay_post_rate_limiter or SuggestRateLimiter(
+        settings.replay_rate_limit_requests,
+        settings.replay_rate_limit_window_seconds,
+    )
+    replay_get_limiter = replay_get_rate_limiter or SuggestRateLimiter(
+        settings.replay_get_rate_limit_requests,
+        settings.replay_rate_limit_window_seconds,
     )
     suggester = MoveSuggester(
         llm,
@@ -155,6 +185,13 @@ def create_app(
     # Outermost: last added runs first so the pump sees uvicorn's disconnect.
     app.add_middleware(DisconnectCancelMiddleware)
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_with_replay_metric(request: Request, exc: RequestValidationError):
+        # Schema rejects on POST /replays bump scrape before the default 422 body.
+        if request.method == "POST" and request.url.path == "/replays":
+            record_replay_store(REPLAY_RESULT_REJECTED)
+        return await request_validation_exception_handler(request, exc)
+
     # The process is up even when Ollama is not. Expectimax never calls the
     # model, and an llm failure still returns a legal move. /metrics is
     # registered in setup_telemetry for Prometheus-compatible scrapes.
@@ -175,6 +212,43 @@ def create_app(
                 headers={"Retry-After": str(gate.retry_after)},
             )
         record_client_suggest_outcome(body.outcome)
+
+    # Anonymous Save/Share blobs (seed + moves). Prefix-proxied by nginx/Vite as /replays.
+    @app.post("/replays", response_model=ReplayCreateResponse, status_code=201)
+    def create_replay(body: ReplayCreateRequest) -> ReplayCreateResponse:
+        gate = replay_post_limiter.allow()
+        if gate.retry_after is not None:
+            record_replay_store(REPLAY_RESULT_RATE_LIMITED)
+            raise HTTPException(
+                status_code=429,
+                detail="too many replay uploads",
+                headers={"Retry-After": str(gate.retry_after)},
+            )
+        payload = body.model_dump()
+        encoded = body.model_dump_json().encode("utf-8")
+        if len(encoded) > MAX_REPLAY_BODY_BYTES:
+            record_replay_store(REPLAY_RESULT_REJECTED)
+            raise HTTPException(status_code=422, detail="replay payload too large")
+        replay_id = store.create(payload)
+        record_replay_store(REPLAY_RESULT_OK)
+        return ReplayCreateResponse(id=replay_id)
+
+    @app.get("/replays/{replay_id}", response_model=ReplayPayload)
+    def get_replay(replay_id: str) -> ReplayPayload:
+        gate = replay_get_limiter.allow()
+        if gate.retry_after is not None:
+            record_replay_fetch(REPLAY_RESULT_RATE_LIMITED)
+            raise HTTPException(
+                status_code=429,
+                detail="too many replay fetches",
+                headers={"Retry-After": str(gate.retry_after)},
+            )
+        payload = store.get(replay_id)
+        if payload is None:
+            record_replay_fetch(REPLAY_RESULT_NOT_FOUND)
+            raise HTTPException(status_code=404, detail="replay not found")
+        record_replay_fetch(REPLAY_RESULT_OK)
+        return ReplayPayload.model_validate(payload)
 
     @app.post("/suggest", response_model=SuggestResponse)
     async def suggest(request: Request, body: SuggestRequest) -> SuggestResponse:
