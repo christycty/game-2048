@@ -77,30 +77,39 @@ function nextTileId(tiles) {
     return tiles.reduce((max, tile) => Math.max(max, tile.id), 0) + 1;
 }
 
-// Random count of 2s on distinct empty cells (MIN_START_TILES..MAX_START_TILES).
-// Every new game starts its ids at 1.
+// The first roll is the wall cell. It is filled before the 2s spawn, so a number never lands on it.
+// Number ids still start at 1. The wall takes the next id after the 2s that were actually placed.
 export function createInitialTiles(random = Math.random) {
     const grid = blankGrid();
+    const index = roll(random, GRID_COUNT);
+    const wallRow = Math.floor(index / GRID_SIZE);
+    const wallCol = index % GRID_SIZE;
+    grid[wallRow][wallCol] = { obstacle: true };
+
     const count = MIN_START_TILES + roll(random, MAX_START_TILES - MIN_START_TILES + 1);
     const tiles = [];
     for (let id = 1; id <= count; id++) {
         const tile = spawnTile(grid, id, random, [2]);
         if (tile) tiles.push(tile);
     }
+    tiles.push({ id: nextTileId(tiles), row: wallRow, col: wallCol, obstacle: true });
     return tiles;
 }
 
-// A gap means some tile can still slide. A full board can move only when neighbors match.
+// A gap means some tile can still slide. A full board can move only when two numbers share a side.
 export function hasMoves(tiles) {
     if (tiles.length < GRID_COUNT) return true;
 
     const grid = blankGrid();
-    for (const tile of tiles) grid[tile.row][tile.col] = tile.value;
+    for (const tile of tiles) {
+        if (!tile.obstacle) grid[tile.row][tile.col] = tile.value;
+    }
 
-    // Each pair is seen once, from its top or left cell.
+    // Each pair is seen once, from its top or left cell. The wall is occupied and is not a partner.
     for (let row = 0; row < GRID_SIZE; row++) {
         for (let col = 0; col < GRID_SIZE; col++) {
             const value = grid[row][col];
+            if (!value) continue;
             if (col + 1 < GRID_SIZE && grid[row][col + 1] === value) return true;
             if (row + 1 < GRID_SIZE && grid[row + 1][col] === value) return true;
         }
@@ -109,18 +118,33 @@ export function hasMoves(tiles) {
 }
 
 export function hasWon(tiles) {
-    return tiles.some((tile) => tile.value >= WIN_TILE);
+    return tiles.some((tile) => !tile.obstacle && tile.value >= WIN_TILE);
 }
 
-// The /suggest API takes a 4x4 of tile values, with 0 for an empty cell.
+// The /suggest API takes a 4x4 of tile values, with 0 for an empty cell and -1 for the wall.
 export function tilesToBoard(tiles) {
     const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
-    for (const tile of tiles) board[tile.row][tile.col] = tile.value;
+    for (const tile of tiles) board[tile.row][tile.col] = tile.obstacle ? -1 : tile.value;
     return board;
 }
 
 // The shape the board renders. fromRow and fromCol are the cell the tile slides out of.
+// The field list is fixed, so the wall flag is copied here or the next move slides the wall.
 function presentTile(tile, { value, fromRow, fromCol, isNew = false, isMerged = false, absorbing = false, sliding = false }) {
+    if (tile.obstacle) {
+        return {
+            id: tile.id,
+            row: tile.row,
+            col: tile.col,
+            fromRow,
+            fromCol,
+            isNew,
+            isMerged,
+            absorbing,
+            sliding,
+            obstacle: true,
+        };
+    }
     return {
         id: tile.id,
         value,
@@ -133,6 +157,11 @@ function presentTile(tile, { value, fromRow, fromCol, isNew = false, isMerged = 
         absorbing,
         sliding,
     };
+}
+
+// fromRow and fromCol stay on this cell, so the wall does not animate.
+function presentObstacle(tile) {
+    return presentTile(tile, { fromRow: tile.row, fromCol: tile.col });
 }
 
 // One move. Every tile slides until it stops, and two tiles with the same number combine once.
@@ -156,6 +185,16 @@ export function applyMove(tiles, direction, random = Math.random) {
     // startRow and startCol are where the slide begins. pendingValue is the number shown after a merge.
     const grid = blankGrid();
     for (const tile of tiles) {
+        // A blocker, not a sliding tile. The loop below skips it; a truthy wall left in that loop moves.
+        if (tile.obstacle) {
+            grid[tile.row][tile.col] = {
+                obstacle: true,
+                id: tile.id,
+                row: tile.row,
+                col: tile.col,
+            };
+            continue;
+        }
         grid[tile.row][tile.col] = {
             id: tile.id,
             value: tile.value,
@@ -176,7 +215,7 @@ export function applyMove(tiles, direction, random = Math.random) {
     for (const row of rows) {
         for (const col of cols) {
             const tile = grid[row][col];
-            if (!tile) continue;
+            if (!tile || tile.obstacle) continue;
 
             let destRow = row;
             let destCol = col;
@@ -194,7 +233,7 @@ export function applyMove(tiles, direction, random = Math.random) {
             const next = inBounds(nextRow, nextCol) ? grid[nextRow][nextCol] : null;
 
             // Merge into the tile already there. It keeps its old number until the slide ends.
-            if (next && next.value === tile.value && !next.merged) {
+            if (next && !next.obstacle && next.value === tile.value && !next.merged) {
                 grid[row][col] = null;
                 next.merged = true;
                 next.pendingValue = tile.value * 2;
@@ -237,12 +276,14 @@ export function applyMove(tiles, direction, random = Math.random) {
 
     // Survivors keep their old number while they travel. The absorbed tile slides into them.
     const visualTiles = [
-        ...survivors.map((tile) => presentTile(tile, {
-            value: tile.value,
-            fromRow: tile.startRow,
-            fromCol: tile.startCol,
-            sliding: tile.row !== tile.startRow || tile.col !== tile.startCol,
-        })),
+        ...survivors.map((tile) => (tile.obstacle
+            ? presentObstacle(tile)
+            : presentTile(tile, {
+                value: tile.value,
+                fromRow: tile.startRow,
+                fromCol: tile.startCol,
+                sliding: tile.row !== tile.startRow || tile.col !== tile.startCol,
+            }))),
         ...absorbed.map((tile) => presentTile(tile, {
             value: tile.value,
             fromRow: tile.fromRow,
@@ -253,12 +294,14 @@ export function applyMove(tiles, direction, random = Math.random) {
     ];
 
     // Show the doubled number, and mark it so the board can pop that tile.
-    const resolvedTiles = survivors.map((tile) => presentTile(tile, {
-        value: tile.pendingValue ?? tile.value,
-        fromRow: tile.startRow,
-        fromCol: tile.startCol,
-        isMerged: tile.pendingValue != null,
-    }));
+    const resolvedTiles = survivors.map((tile) => (tile.obstacle
+        ? presentObstacle(tile)
+        : presentTile(tile, {
+            value: tile.pendingValue ?? tile.value,
+            fromRow: tile.startRow,
+            fromCol: tile.startCol,
+            isMerged: tile.pendingValue != null,
+        })));
 
     // Left out of visualTiles, so the spawn appears only when the slide ends.
     if (spawned) {
