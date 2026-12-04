@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.moves import OBSTACLE
+
 Move = Literal["up", "down", "left", "right"]
 Mode = Literal["llm", "expectimax"]
 Source = Literal["llm", "fallback", "expectimax"]
@@ -24,8 +26,18 @@ class SuggestRequest(BaseModel):
     def board_is_grid(self) -> "SuggestRequest":
         if len(self.board) != 4 or any(len(row) != 4 for row in self.board):
             raise ValueError("board must be 4x4")
-        if not all(_is_tile(cell) for row in self.board for cell in row):
-            raise ValueError(f"tile values must be 0 or a power of two from 2 to {MAX_TILE}")
+        obstacles = 0
+        for row in self.board:
+            for cell in row:
+                if cell == OBSTACLE:
+                    obstacles += 1
+                    continue
+                if not _is_tile(cell):
+                    raise ValueError(
+                        f"tile values must be 0 or a power of two from 2 to {MAX_TILE}"
+                    )
+        if obstacles > 1:
+            raise ValueError("board may contain at most one obstacle")
         return self
 
 

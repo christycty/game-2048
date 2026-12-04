@@ -17,6 +17,17 @@ function tileZIndex(tile) {
     return 1;
 }
 
+function Obstacle({ tile }) {
+    return (
+        <div
+            className="obstacle"
+            role="img"
+            aria-label="Obstacle"
+            style={{ transform: tileTransform(tile.row, tile.col) }}
+        />
+    );
+}
+
 function Tile({ tile }) {
     const ref = useRef(null);
     // Opening tiles have no origin, so they sit on the cell where they spawned.
@@ -131,7 +142,9 @@ function Board({ tiles, lost, won = false, onSwipe }) {
                         {[...tiles]
                             .sort((a, b) => a.id - b.id)
                             .map((tile) => (
-                                <Tile tile={tile} key={tile.id} />
+                                tile.obstacle
+                                    ? <Obstacle tile={tile} key={tile.id} />
+                                    : <Tile tile={tile} key={tile.id} />
                             ))}
                     </div>
                     {/* A sibling of the tile layer, so a tile z-index cannot cover this overlay. */}

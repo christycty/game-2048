@@ -1,6 +1,6 @@
 # Client
 
-The playable 2048 board. A new game deals a random count of 2s (1–16). Arrow keys and swipes slide and merge tiles. Score and best score update after each slide. Reaching 2048 is a hard win; no moves left is a loss. The AI control asks the suggestion API for a move; the player confirms with **Play**, or turns on **Auto Play** to apply suggestions in a loop.
+The playable 2048 board. A new game places one obstacle, then a random count of 2s (1–16). Arrow keys and swipes slide and merge numbered tiles. Score and best score update after each slide. Reaching 2048 is a hard win; no moves left is a loss. The AI control asks the suggestion API for a move; the player confirms with **Play**, or turns on **Auto Play** to apply suggestions in a loop.
 
 Agent/implementer detail for the client. Human architecture overview: [../architecture.md](../architecture.md). Product rules: [prd.md](prd.md).
 
@@ -45,7 +45,7 @@ The column is at most 420px wide and shrinks with the viewport. Colors follow th
 
 Top row: the title, a `?` that opens "Arrow keys or swipe. AI previews a move (Expectimax needs no setup; LLM uses Ollama); Auto Play loops.", then SCORE and BEST. The help closes on Escape, a click outside it, or another press of `?`.
 
-The board is a 4×4 grid. Empty cells stay fixed. Tiles sit in a layer above them and slide between cells. A new tile scales in. A merged tile pops. When the game reaches 2048 a "You win!" overlay covers the board; when no moves remain, "Game over" covers it.
+The board is a 4×4 grid. Empty cells stay fixed. Numbered tiles sit in a layer above them and slide between cells. One cell is a static obstacle block. A new tile scales in. A merged tile pops. When the game reaches 2048 a "You win!" overlay covers the board; when no moves remain, "Game over" covers it.
 
 Bottom of the page:
 
@@ -100,22 +100,22 @@ The UI does not show the response `mode` or `source` fields beyond treating `"fa
 
 The grid is 4×4. Row 0 is the top. Column 0 is the left.
 
-`createInitialTiles` places a uniform random count of 2s (`MIN_START_TILES`..`MAX_START_TILES`, currently 1–16) on distinct empty cells. Ids start at 1. A later spawn takes one more than the highest id already on that board, so a new game does not continue the previous game's ids.
+`createInitialTiles` spends its first `random()` call on a cell index 0–15 and fills that cell before the 2s. It then places a uniform random count of 2s (`MIN_START_TILES`..`MAX_START_TILES`, currently 1–16) on the remaining empty cells, so a count of 16 places 15 twos. The wall is `{ id, row, col, obstacle: true }` in that same list. Number ids start at 1. The wall takes the next id after the 2s that were placed. A later spawn takes one more than the highest id already on that board, so a new game does not continue the previous game's ids. **New Game** calls `createInitialTiles` again and rolls a new cell.
 
 `applyMove(tiles, direction, random)`:
 
-1. Copies the tiles. The caller's array is left alone.
-2. Walks cells starting from the side the tiles move toward. A row of four 2s becomes two 4s, not one 8.
-3. Each tile slides through empty cells. It merges into the next tile of the same value only if that tile has not merged yet this move. The score gained is the new value.
+1. Copies the tiles. The caller's array is left alone. The obstacle is stored as a blocker on its cell, not as a sliding tile.
+2. Walks cells starting from the side the tiles move toward, and skips the obstacle. A row of four 2s becomes two 4s, not one 8. Each side of the wall packs on its own.
+3. Each numbered tile slides through empty cells and stops against the wall, another tile, or the edge. It does not cross the wall or merge with a tile on the far side. It merges into the next numbered tile of the same value only if that tile has not merged yet this move. The score gained is the new value. The wall does not move, merge, or score.
 4. If nothing moved, there is no spawn and no score.
-5. Otherwise one tile spawns on a random empty cell: a 2, or a 4 one time in ten. The opening deal passes `[2]` so starting tiles are only 2s.
-6. After the spawn: `won` if any tile is ≥ 2048; else `lost` if there is no empty cell and no equal neighbors. Win beats lose.
+5. Otherwise one tile spawns on a random empty cell (never the wall): a 2, or a 4 one time in ten. The opening deal passes `[2]` so starting tiles are only 2s.
+6. After the spawn: `won` if any numbered tile is ≥ 2048; else `lost` if there is no empty cell and no equal numbered neighbors. Win beats lose.
 
-`hasMoves` is true when any cell is empty, or when a horizontal or vertical neighbor matches. Each pair is checked once, from the top or left cell.
+`hasMoves` is true when the board has fewer than 16 occupants (the wall counts as occupied), or when a horizontal or vertical numbered neighbor matches. The wall is not a merge partner. Each pair is checked once, from the top or left cell.
 
-`hasWon` is true when any tile value is ≥ `WIN_TILE` (2048). Tests import `WIN_TILE` / `SWIPE_THRESHOLD` rather than repeating those numbers.
+`hasWon` is true when any numbered tile value is ≥ `WIN_TILE` (2048). The obstacle is skipped. Tests import `WIN_TILE` / `SWIPE_THRESHOLD` rather than repeating those numbers.
 
-`tilesToBoard` builds the 4×4 value grid the API expects. Empty cells are `0`. Animation fields are dropped.
+`tilesToBoard` builds the 4×4 value grid the API expects. Empty cells are `0`. The obstacle is `-1`. Animation fields are dropped. `presentTile` copies `obstacle: true` onto both `visualTiles` and `resolvedTiles`; dropping the flag lets the next move slide the wall.
 
 `AUTO_PLAY_GAP_MS` (750) pauses between settled Auto Play moves. `AUTO_PLAY_CAPACITY_MAX_RETRIES` (3) caps how many capacity-busy `429`s Auto Play will retry before stopping.
 
@@ -129,19 +129,21 @@ On each move, a tile is parked on `fromRow` / `fromCol` for one frame with trans
 
 Tiles are rendered in id order so a merge does not reorder DOM nodes mid-slide. The tile sliding into a merge paints above a tile that only changes cell.
 
+The obstacle is a separate block (`Obstacle` in `Board.jsx`, class `obstacle`): `role="img"`, accessible name **Obstacle**, no digits, and no slide transition. Its `fromRow` / `fromCol` stay on its own cell, so it does not animate.
+
 A swipe starts on pointer down (left button only for a mouse) when `!lost && !won` and no pointer is already active (`swipeRef.current === null`), captures the pointer so a release outside the board still counts, and ends in `finishSwipe` on pointer up for that same `pointerId` while `!lost && !won` (clearing `swipeRef` and returning if `lost || won`). Secondary `onPointerDown`, `onPointerUp`, and `onPointerCancel` events with a different `pointerId` leave the active gesture alone; `onPointerCancel` clears `swipeRef` only when `pointerId` matches. Settling `lost || won` clears `swipeRef` via effect, and `<Board key={gameId}>` resets gesture state on **New Game**. `swipeDirection` ignores a drag shorter than `SWIPE_THRESHOLD` (24px). The longer axis wins. When the distances match, the vertical axis wins.
 
 `touch-action: none` on the board keeps the browser from scrolling the gesture away.
 
 ## Tests
 
-- `src/game/game.test.js` covers the deal, ids, slides, single merges, blocked moves, spawn timing, win, loss, and `tilesToBoard`.
+- `src/game/game.test.js` covers the deal (including the obstacle cell), ids, slides, single merges, blocked moves, spawn timing, win, loss, and `tilesToBoard`.
 - `src/game/swipe.test.js` covers the threshold and axis choice (asserts via shared `SWIPE_THRESHOLD`).
 - `src/suggest/api.test.js` covers same-origin `/suggest` + `traceparent`, success body, `SuggestError` statuses including spend vs capacity 429 classification, fail/rate_limit/model_busy beacons, skipping those when `shouldReportOutcome` is false, re-checking that gate after the suggest await, abort paths beaconing `cancel` (including during `json()`, HTTP `499`, aborted-but-resolved, and when `shouldReportOutcome` is false), and preserving `AbortError`.
 - `src/suggest/trace.test.js` covers W3C `traceparent` shape and retry when `getRandomValues` returns all zeros.
 - `src/suggest/suggestHints.test.js` covers `capitalize`, `formatSuggestionHint`, `isRetryingHint`, and `hintForSuggestFailure` copy branches.
 - `src/App.test.jsx` is the behavior contract for the hooks (not rewritten per hook): score timing, shared swipe and key paths, best score across a new game, a cancelled slide, a lost game ignoring input, suggest-then-confirm, Auto Play apply/gap/loop/stop (including Stop during the gap or retry backoff re-enabling AI and clearing transient retrying copy, Stop during Thinking aborting the fetch, a token-matched AbortError during Thinking stopping the loop, and keeping the selected LLM mode), hint kept through the next Thinking step, pending-start and in-loop blocked apply, loss / spend 429 / capacity retry + exhaustion / New Game exits, fallback/manual takeover (including manual move takeover during retry backoff), mode selection (including mode change during Thinking aborting the fetch), fallback / rate-limit / failed requests, dropping a stale suggestion after a board-changing move (asserts `signal.aborted` and `shouldReportOutcome` flipping false), New Game during Thinking aborting the fetch, and unmount cleanup (aborting an in-flight suggest, clearing settle and post-settle gap timers, and cancelling capacity/fallback retry timers).
-- `src/components/Board.test.jsx` covers the slide, overlay stacking, and pointer capture.
+- `src/components/Board.test.jsx` covers the slide, the obstacle block, overlay stacking, and pointer capture.
 - `src/components/ScoreCard.test.jsx` covers opening and closing help.
 
 ## Not built yet

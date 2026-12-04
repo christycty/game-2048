@@ -25,10 +25,10 @@ Package name: `game-2048-server`. Entry: `app.main:app`. Python ≥ 3.11 (images
 | Path | Role |
 |---|---|
 | `app/main.py` | App factory, CORS, hard-ceiling + per-mode in-flight gates (LLM + Expectimax), disconnect-cancel middleware (pump diagram in module docstring), `/health`, `/suggest` (async; spend refund via `_release_spend_token`), `/client-events`, `/metrics`. |
-| `app/schemas.py` | Request and response models. Tile and mode validation. |
+| `app/schemas.py` | Request and response models. Tile and mode validation. At most one `-1` (obstacle) on the board. |
 | `app/suggester.py` | Mode dispatch, LLM retries, fallback, expectimax search; honors per-request cancel. |
 | `app/expectimax.py` | Depth-limited expectimax with spawn chance nodes; checks cancel between depths and inside chance/max nodes. |
-| `app/moves.py` | Slide/merge rules; shared `DIRECTIONS` / `FALLBACK_ORDER` / `legal_moves` / `first_legal_move` (suggester + expectimax + LLM parse). |
+| `app/moves.py` | Slide/merge rules; one `-1` stays put and splits a line into segments. Shared `DIRECTIONS` / `FALLBACK_ORDER` / `legal_moves` / `first_legal_move` (suggester + expectimax + LLM parse). |
 | `app/llm.py` | Ollama chat client, prompt, JSON parse; per-attempt `AsyncClient` with `_wait_chat_post_or_cancel` poll + `task.cancel()` on disconnect (sync MockTransport path for tests). Nested-loop callers use a fresh thread so `_run` is not POSTed twice. |
 | `app/cancel.py` | `SuggestCancelled` — per-request stop (not process-wide). |
 | `app/rate_limit.py` | Per-mode sliding-window hard ceiling (`SuggestRateLimiter.release` refunds after cancel) + `InFlightGate` token-tracked capacity gates (separate LLM and Expectimax instances). Shared detail/header constants: `DETAIL_SPEND_CAP` / `DETAIL_MODEL_BUSY`, `X-Suggest-Limit`. Same limiter type gates `/client-events` (separate settings). |
@@ -60,7 +60,7 @@ In `APP_ENV=dev`, `/docs` and `/openapi.json` are open. In `prod` they return 40
 }
 ```
 
-`board` is exactly 4×4. Each cell is an int from `0` through `MAX_TILE` (`1 << 17`). `mode` is `llm` or `expectimax`.
+`board` is exactly 4×4. Each cell is `0`, a power of two from `2` through `MAX_TILE` (`1 << 17`), or the obstacle `-1`. Zero or one `-1` is valid. A second `-1`, or any other non-tile, is `422`. `mode` is `llm` or `expectimax`.
 
 ### Response
 
@@ -102,7 +102,7 @@ Expectimax depth: open boards (≥8 empties) search to depth 1; tighter boards t
 
 ## LLM (`OllamaClient`)
 
-`POST {OLLAMA_BASE_URL}/api/chat` with `OLLAMA_MODEL`, non-streaming. The prompt lists the board, legal moves, any rejected moves, and asks for JSON `{"move":"...","reason":"..."}` only.
+`POST {OLLAMA_BASE_URL}/api/chat` with `OLLAMA_MODEL`, non-streaming. The prompt lists the board, names `-1` as a fixed wall tiles cannot cross, lists legal moves, any rejected moves, and asks for JSON `{"move":"...","reason":"..."}` only. Positive numbers are tile values; `-1` is not a tile.
 
 Each attempt uses its own `httpx` client. Async path: `_post_chat_async` → create_task(POST) → `_wait_chat_post_or_cancel` (50ms poll; cancel → `task.cancel()` → `SuggestCancelled`, including when `cancel` races HTTP status or JSON decode errors). Entry is exactly one POST: no running loop → `asyncio.run`; loop already on → fresh thread + `asyncio.run` (never await on the outer loop). Sync MockTransport path stays for unit tests. Top-level non-dict Ollama JSON (`[]`, `null`, `"str"`, `123`) raises `LlmError("ollama response is not an object", error_type="response")` (not `request`).
 

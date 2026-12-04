@@ -3,6 +3,7 @@ import test from "node:test";
 import {
     applyMove,
     createInitialTiles,
+    GRID_COUNT,
     GRID_SIZE,
     hasMoves,
     hasWon,
@@ -13,6 +14,32 @@ import {
 } from "./game.js";
 
 // One line of the array is one row of the board, from the top. A 0 is an empty cell.
+// "wall" is the obstacle occupant. A number is a tile value.
+function wallBoard(rows) {
+    let id = 1;
+    const tiles = [];
+    rows.forEach((line, row) => {
+        line.forEach((cell, col) => {
+            if (cell === "wall") tiles.push({ id: id++, row, col, obstacle: true });
+            else if (cell) tiles.push({ id: id++, row, col, value: cell });
+        });
+    });
+    return tiles;
+}
+
+// Full board: the obstacle on cell 0, and 2/4 elsewhere so numbered neighbors differ.
+function alternatingBoardWithObstacle() {
+    const tiles = [];
+    let id = 1;
+    for (let index = 0; index < GRID_COUNT; index++) {
+        const row = Math.floor(index / GRID_SIZE);
+        const col = index % GRID_SIZE;
+        if (index === 0) tiles.push({ id: id++, row, col, obstacle: true });
+        else tiles.push({ id: id++, row, col, value: (row + col) % 2 === 0 ? 2 : 4 });
+    }
+    return tiles;
+}
+
 function board(rows) {
     let id = 1;
     const tiles = [];
@@ -75,32 +102,56 @@ function expectMove(start, direction, expected, score) {
     return result;
 }
 
-test("a new game deals a random count of distinct 2 tiles", () => {
-    // () => 0 → count = MIN_START_TILES and always the first empty cell.
+test("a new game deals one obstacle and a random count of distinct 2s", () => {
+    // () => 0 → wall on cell 0, count = MIN_START_TILES, and the 2 takes the first empty cell.
     const few = createInitialTiles(() => 0);
-    assert.equal(few.length, MIN_START_TILES);
-    assert.ok(few.every((tile) => tile.value === 2));
-    assert.equal(new Set(few.map((tile) => `${tile.row},${tile.col}`)).size, MIN_START_TILES);
+    const fewNumbers = few.filter((tile) => !tile.obstacle);
+    const fewWall = few.find((tile) => tile.obstacle);
+    assert.equal(few.filter((tile) => tile.obstacle).length, 1);
+    assert.equal(fewNumbers.length, MIN_START_TILES);
+    assert.ok(fewNumbers.every((tile) => tile.value === 2));
+    assert.deepEqual([fewWall.row, fewWall.col], [0, 0]);
+    assert.deepEqual(fewNumbers.map((tile) => [tile.row, tile.col]), [[0, 1]]);
+    assert.deepEqual(fewNumbers.map((tile) => tile.id), [1]);
+    assert.equal(fewWall.id, fewNumbers.length + 1);
+    assert.equal(new Set(few.map((tile) => `${tile.row},${tile.col}`)).size, few.length);
 
-    // () => 0.99 → count = MAX_START_TILES; cell picks still advance through empties.
+    // () => 0.99 → wall on the last cell, count = MAX_START_TILES, so 15 twos fill the rest.
     const many = createInitialTiles(() => 0.99);
-    assert.equal(many.length, MAX_START_TILES);
-    assert.ok(many.every((tile) => tile.value === 2));
+    const manyNumbers = many.filter((tile) => !tile.obstacle);
+    const manyWall = many.find((tile) => tile.obstacle);
+    assert.equal(many.filter((tile) => tile.obstacle).length, 1);
+    assert.equal(manyNumbers.length, GRID_COUNT - 1);
+    assert.ok(manyNumbers.every((tile) => tile.value === 2));
+    assert.deepEqual([manyWall.row, manyWall.col], [GRID_SIZE - 1, GRID_SIZE - 1]);
+    assert.ok(manyNumbers.every((tile) => tile.row !== manyWall.row || tile.col !== manyWall.col));
     const cells = new Set(many.map((tile) => `${tile.row},${tile.col}`));
-    assert.equal(cells.size, MAX_START_TILES);
+    assert.equal(cells.size, GRID_COUNT);
 });
 
-test("every opening count from min to max is reachable", () => {
+test("every opening count places that many 2s on the cells the obstacle left empty", () => {
     const span = MAX_START_TILES - MIN_START_TILES + 1;
     for (let count = MIN_START_TILES; count <= MAX_START_TILES; count++) {
-        // First roll picks the count bucket; later rolls pick the first empty cell / sole choice.
+        // Call 0 is the wall cell. Call 1 is the count bucket. Later rolls pick the first empty cell.
         const countRoll = (count - MIN_START_TILES + 0.5) / span;
         let calls = 0;
-        const random = () => (calls++ === 0 ? countRoll : 0);
+        const random = () => {
+            const call = calls++;
+            if (call === 0) return 0;
+            if (call === 1) return countRoll;
+            return 0;
+        };
         const tiles = createInitialTiles(random);
-        assert.equal(tiles.length, count, `count ${count}`);
-        assert.ok(tiles.every((tile) => tile.value === 2));
-        assert.equal(new Set(tiles.map((tile) => `${tile.row},${tile.col}`)).size, count);
+        const numbers = tiles.filter((tile) => !tile.obstacle);
+        const placed = Math.min(count, GRID_COUNT - 1);
+        assert.equal(numbers.length, placed, `count ${count}`);
+        assert.ok(numbers.every((tile) => tile.value === 2));
+        assert.equal(tiles.filter((tile) => tile.obstacle).length, 1);
+        assert.equal(new Set(tiles.map((tile) => `${tile.row},${tile.col}`)).size, placed + 1);
+        const wall = tiles.find((tile) => tile.obstacle);
+        assert.equal(wall.id, numbers.length + 1);
+        assert.deepEqual(numbers.map((tile) => tile.id), Array.from({ length: placed }, (_, index) => index + 1));
+        assert.ok(numbers.every((tile) => tile.row !== wall.row || tile.col !== wall.col));
     }
 });
 
@@ -108,18 +159,25 @@ test("tile ids come from the tiles in play, not from earlier games", () => {
     const empty = [0, 0, 0, 0];
     // Play a move first. The game after it must still number its tiles from 1.
     applyMove(board([[2, 0, 0, 0], empty, empty, empty]), "right", () => 0);
-    // Force two opening tiles so a merge leaves room to assert the spawn id.
+    // Wall on cell 0, then two 2s. The wall sits to the left of the merge.
     const span = MAX_START_TILES - MIN_START_TILES + 1;
     const twoRoll = (2 - MIN_START_TILES + 0.5) / span;
     let calls = 0;
-    const random = () => (calls++ === 0 ? twoRoll : 0);
+    const random = () => {
+        const call = calls++;
+        if (call === 0) return 0;
+        if (call === 1) return twoRoll;
+        return 0;
+    };
     const tiles = createInitialTiles(random);
-    assert.deepEqual(tiles.map((tile) => tile.id), [1, 2]);
+    const numbers = tiles.filter((tile) => !tile.obstacle);
+    assert.deepEqual(numbers.map((tile) => tile.id), [1, 2]);
+    assert.equal(tiles.find((tile) => tile.obstacle).id, 3);
 
-    // Those two 2s combine toward the right, so the new tile is id 3.
+    // Those two 2s combine toward the right. The new tile is the next id after the wall.
     const moved = applyMove(tiles, "right", () => 0);
     const spawn = moved.resolvedTiles.find((tile) => tile.isNew);
-    assert.equal(spawn.id, 3);
+    assert.equal(spawn.id, 4);
 });
 
 test("tiles slide and merge once in every direction", () => {
@@ -445,6 +503,141 @@ test("applyMove ignores an unknown direction without spawning", () => {
     assert.equal(result.resolvedTiles, start);
     assert.equal(result.won, false);
     assert.equal(result.lost, false);
+});
+
+// A moving pack checks the cells that are numbers or the wall. A 0 is empty or the one spawn.
+function assertPacked(start, direction, expected, score) {
+    const startTiles = wallBoard(start);
+    const result = applyMove(startTiles, direction, () => 0.5);
+    const blocked = start.every((line, row) => line.every((cell, col) => cell === expected[row][col]));
+    if (blocked) {
+        assert.equal(result.moved, false, `${direction} does not change the board`);
+        assert.equal(result.scoreGained, 0);
+        assert.equal(result.resolvedTiles, startTiles, "a blocked move does not spawn");
+        return result;
+    }
+
+    assert.equal(result.moved, true, `${direction} should change the board`);
+    assert.equal(result.scoreGained, score);
+    assertNoOverlap(result.resolvedTiles);
+    const spawned = result.resolvedTiles.filter((tile) => tile.isNew);
+    assert.equal(spawned.length, 1, "a valid move spawns one tile");
+    const spawn = spawned[0];
+    const wall = result.resolvedTiles.find((tile) => tile.obstacle);
+    assert.ok(wall, "the obstacle is still on the board");
+    assert.ok(spawn.row !== wall.row || spawn.col !== wall.col, "the spawn is not on the obstacle");
+
+    for (let row = 0; row < GRID_SIZE; row++) {
+        for (let col = 0; col < GRID_SIZE; col++) {
+            const cell = expected[row][col];
+            const occupant = result.resolvedTiles.find((tile) => tile.row === row && tile.col === col);
+            if (cell === "wall") {
+                assert.equal(occupant?.obstacle, true, `${direction} wall at ${row},${col}`);
+                assert.notEqual(occupant, spawn);
+            } else if (cell) {
+                assert.equal(occupant?.value, cell, `${direction} at ${row},${col}`);
+                assert.equal(occupant.obstacle, undefined);
+                assert.notEqual(occupant, spawn, `${direction} at ${row},${col} is not the spawn`);
+            } else if (occupant) {
+                assert.equal(occupant, spawn, `${direction} leaves only the spawn at ${row},${col}`);
+            }
+        }
+    }
+    return result;
+}
+
+test("tiles pack against the obstacle and do not merge across it", () => {
+    const empty = [0, 0, 0, 0];
+    assertPacked([["wall", 0, 2, 4], empty, empty, empty], "left", [["wall", 2, 4, 0], empty, empty, empty], 0);
+    assertPacked([[2, 2, "wall", 4], empty, empty, empty], "left", [[4, 0, "wall", 4], empty, empty, empty], 4);
+    assertPacked([[2, "wall", 2, 0], empty, empty, empty], "left", [[2, "wall", 2, 0], empty, empty, empty], 0);
+    assertPacked([[2, 0, 4, "wall"], empty, empty, empty], "right", [[0, 2, 4, "wall"], empty, empty, empty], 0);
+    assertPacked(
+        [["wall", 0, 0, 0], [0, 0, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0]],
+        "up",
+        [["wall", 0, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0], empty],
+        0,
+    );
+});
+
+test("a spawn never lands on the obstacle cell", () => {
+    const dealt = createInitialTiles(() => 0);
+    const dealtWall = dealt.find((tile) => tile.obstacle);
+    assert.ok(
+        dealt.every((tile) => tile.obstacle || tile.row !== dealtWall.row || tile.col !== dealtWall.col),
+        "the opening 2s skip the obstacle cell",
+    );
+
+    const empty = [0, 0, 0, 0];
+    // () => 0 picks the first empty cell. That would be the wall cell if the wall did not already fill it.
+    const result = applyMove(wallBoard([["wall", 0, 2, 0], empty, empty, empty]), "left", () => 0);
+    const spawn = result.resolvedTiles.find((tile) => tile.isNew);
+    const wall = result.resolvedTiles.find((tile) => tile.obstacle);
+    assert.deepEqual([wall.row, wall.col], [0, 0]);
+    assert.deepEqual([spawn.row, spawn.col], [0, 2]);
+});
+
+test("fifteen stuck numbers plus the obstacle is a loss", () => {
+    const tiles = alternatingBoardWithObstacle();
+    assert.equal(tiles.length, GRID_COUNT);
+    assert.equal(hasMoves(tiles), false);
+});
+
+test("equal numbered neighbors still count when the obstacle fills the board", () => {
+    const tiles = alternatingBoardWithObstacle();
+    const match = tiles.find((tile) => tile.row === 0 && tile.col === 2);
+    match.value = tiles.find((tile) => tile.row === 0 && tile.col === 1).value;
+    assert.equal(hasMoves(tiles), true);
+});
+
+test("a new deal can place the obstacle on a different cell", () => {
+    const first = createInitialTiles(() => 0);
+    let calls = 0;
+    const second = createInitialTiles(() => (calls++ === 0 ? 0.99 : 0));
+    const wallOf = (tiles) => tiles.find((tile) => tile.obstacle);
+    assert.deepEqual([wallOf(first).row, wallOf(first).col], [0, 0]);
+    assert.deepEqual([wallOf(second).row, wallOf(second).col], [GRID_SIZE - 1, GRID_SIZE - 1]);
+});
+
+test("tilesToBoard writes -1 for the obstacle", () => {
+    assert.deepEqual(tilesToBoard(wallBoard([
+        [2, 0, 0, 4],
+        ["wall", 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 8, 0, 0],
+    ])), [
+        [2, 0, 0, 4],
+        [-1, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 8, 0, 0],
+    ]);
+});
+
+test("after a move the obstacle stays on its cell", () => {
+    const empty = [0, 0, 0, 0];
+    const start = wallBoard([["wall", 0, 0, 2], empty, empty, empty]);
+    const result = applyMove(start, "left", () => 0);
+    assert.equal(result.moved, true);
+    for (const boardTiles of [result.visualTiles, result.resolvedTiles]) {
+        const walls = boardTiles.filter((tile) => tile.obstacle);
+        assert.equal(walls.length, 1);
+        assert.equal(walls[0].obstacle, true);
+        assert.deepEqual([walls[0].row, walls[0].col], [0, 0]);
+        assert.deepEqual([walls[0].fromRow, walls[0].fromCol], [0, 0]);
+        assert.equal(walls[0].value, undefined);
+    }
+
+    // The next move reads the resolved tile. Without the flag, the wall slides into the gap.
+    const again = applyMove(result.resolvedTiles, "right", () => 0);
+    const wall = again.resolvedTiles.filter((tile) => tile.row === 0 && tile.col === 0);
+    assert.equal(wall.length, 1);
+    assert.equal(wall[0].obstacle, true);
+});
+
+test("hasWon ignores the obstacle", () => {
+    const empty = [0, 0, 0, 0];
+    assert.equal(hasWon(wallBoard([["wall", 2, 0, 0], empty, empty, empty])), false);
+    assert.equal(hasWon(wallBoard([["wall", WIN_TILE, 0, 0], empty, empty, empty])), true);
 });
 
 test("hasWon checks tiles below, at, and above WIN_TILE", () => {

@@ -6,7 +6,7 @@ Product rules for implementers and agents. Human-oriented narrative: [../overvie
 
 ## Goals
 
-1. Play 2048 per the product rules: start with a random count of 2s (1–16), slide and merge, spawn after each successful move, hard win at 2048 / lose when no moves.
+1. Play 2048 per the product rules: one fixed obstacle cell, then a random count of 2s (1–16), slide and merge on each side of it, spawn after each successful move, hard win at 2048 / lose when no moves.
 2. Keep the surface small: current score, best score for the session, and new game. No undo, accounts, or leaderboard.
 3. Offer optional AI help: the player picks a suggestion style, asks for a move, sees the recommendation, and either confirms with **Play** or starts **Auto Play**.
 
@@ -19,14 +19,14 @@ Someone who wants a local or self-hosted 2048 session with an optional coach. Th
 | Behavior | Detail |
 |---|---|
 | Board | 4×4 grid. |
-| Start | A random count (1–16) of tiles valued **2** appear on random empty cells. |
+| Start | The first random roll picks one cell (0–15) for the obstacle, before a random count (1–16) of **2**s. A count of 16 places 15 twos. The wall never moves, merges, scores, or receives a spawn. |
 | Controls | Arrow keys or swipe on the board. |
-| Slide | All tiles move as far as they can in that direction. |
-| Merge | Two equal tiles that collide combine into one tile with double the value. Each tile merges at most once per move. Score increases by the new value. |
+| Slide | Numbered tiles move as far as they can in that direction and pack against the obstacle. Each side slides and merges on its own. Tiles do not cross it or merge across it. |
+| Merge | Two equal numbered tiles that collide combine into one tile with double the value. Each tile merges at most once per move. Score increases by the new value. |
 | After a successful move | One new tile appears on a random empty cell: usually a **2**, sometimes a **4**. A move that does not change the board does nothing. |
-| Win | Any tile reaches **2048**. The board shows **You win!** and input stops; win takes precedence over loss if the spawn fills the board. |
-| Loss | No empty cell and no two equal neighbors can merge. The board shows game over. Input no longer moves tiles. |
-| New Game | Clears the board and current score, deals a fresh start, keeps best score for this page session. |
+| Win | Any numbered tile reaches **2048**. The board shows **You win!** and input stops; win takes precedence over loss if the spawn fills the board. |
+| Loss | No empty cell and no equal numbered neighbors. The wall is occupied and is not a merge partner. The board shows game over. Input no longer moves tiles. |
+| New Game | Clears the board and current score, deals a fresh start with a new obstacle cell, and keeps best score for this page session. |
 
 Help on the page explains arrow keys or swipe, AI preview (Expectimax without setup; LLM via Ollama), and Auto Play. Best score is for the current browser session only; a reload resets it.
 

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from app.llm import LlmError, ModelSuggestion, OllamaClient, _prompt, parse_move
 from app.main import create_app
+from app.moves import OBSTACLE, legal_moves
 from app.rate_limit import (
     DETAIL_MODEL_BUSY,
     DETAIL_SPEND_CAP,
@@ -865,6 +866,45 @@ def test_bad_payload_is_unprocessable() -> None:
     assert huge.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "board",
+    [
+        [
+            [OBSTACLE, OBSTACLE, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0],
+        ],
+        [
+            [OBSTACLE, 0, 0, 0],
+            [0, OBSTACLE, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0],
+        ],
+    ],
+)
+def test_two_obstacles_are_unprocessable(board: list[list[int]]) -> None:
+    response = _client(FakeLLM([])).post("/suggest", json={"board": board, "mode": "llm"})
+    assert response.status_code == 422
+
+
+def test_one_obstacle_is_accepted() -> None:
+    board = [
+        [OBSTACLE, 0, 2, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+    ]
+    llm = FakeLLM([])
+    response = _client(llm).post("/suggest", json={"board": board, "mode": "expectimax"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "expectimax"
+    assert body["source"] == "expectimax"
+    assert body["move"] in legal_moves(board)
+    assert llm.calls == 0
+
+
 def test_prompt_names_legal_moves_and_a_rejected_one() -> None:
     text = _prompt(OPEN_BOARD, legal=["right", "down"], rejected=[], invalid_reply=False)
     assert "2 0 0 0\n0 0 0 0\n0 0 0 0\n0 0 0 0" in text
@@ -879,6 +919,21 @@ def test_prompt_names_legal_moves_and_a_rejected_one() -> None:
     retried = _prompt(OPEN_BOARD, legal=["right", "down"], rejected=["up"], invalid_reply=True)
     assert "Rejected moves: up." in retried
     assert "The previous reply could not be used." in retried
+
+
+def test_prompt_names_the_wall() -> None:
+    board = [
+        [OBSTACLE, 0, 2, 4],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+    ]
+    legal = legal_moves(board)
+    text = _prompt(board, legal=legal, rejected=[], invalid_reply=False)
+    assert f"{OBSTACLE} is a fixed wall tiles cannot cross." in text
+    assert "Positive numbers are tile values." in text
+    assert "Other numbers are tile values" not in text
+    assert f"Legal moves: {', '.join(legal)}." in text
 
 
 def test_llm_returns_the_model_reason() -> None:
