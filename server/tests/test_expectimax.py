@@ -10,10 +10,11 @@ from app.expectimax import (
     _evaluate,
     _format_reason,
     _freeze,
+    _place,
     _SearchBroken,
     choose_move,
 )
-from app.moves import first_legal_move, legal_moves
+from app.moves import OBSTACLE, first_legal_move, legal_moves
 from helpers import COLUMN_PAIR, SORTED_ROW
 
 
@@ -322,6 +323,30 @@ def test_search_broken_keeps_the_last_finished_depth(
     kept = choose_move(board, depth=1, budget_seconds=2).move
     assert kept == shallow
     assert calls > 0
+
+
+def test_search_does_not_spawn_on_the_obstacle(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Wall sits between tiles so smoothness and monotonicity both see it.
+    board = [
+        [2, OBSTACLE, 2, 0],
+        [4, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+    ]
+    spawns = 0
+    real_place = _place
+
+    def place_on_empty(grid, row: int, col: int, value: int):
+        nonlocal spawns
+        spawns += 1
+        assert grid[row][col] == 0
+        return real_place(grid, row, col, value)
+
+    monkeypatch.setattr("app.expectimax._place", place_on_empty)
+    choice = choose_move(board, depth=1)
+    assert choice is not None
+    assert choice.move in legal_moves(board)
+    assert spawns > 0
 
 
 def test_reason_compares_other_directions_to_chosen_move() -> None:

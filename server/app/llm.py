@@ -12,7 +12,7 @@ from opentelemetry.trace import Span
 from app import telemetry as tel
 from app.cancel import SuggestCancelled
 from app.config import Settings
-from app.moves import DIRECTIONS
+from app.moves import DIRECTIONS, OBSTACLE
 
 REASON_WORD_LIMIT = 50
 # A single token has one word, so the word cap alone would not bound the payload.
@@ -402,7 +402,8 @@ def _prompt(
     rows = "\n".join(" ".join(str(cell) for cell in row) for row in board)
     lines = [
         "You are playing 2048. The board is 4x4. 0 is an empty cell. "
-        "Other numbers are tile values. The goal is to reach a 2048 tile. "
+        f"{OBSTACLE} is a fixed wall tiles cannot cross. "
+        "Positive numbers are tile values. The goal is to reach a 2048 tile. "
         "Choose the single best next move.",
         rows,
         f"Legal moves: {', '.join(legal)}.",

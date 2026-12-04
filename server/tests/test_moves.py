@@ -1,6 +1,6 @@
 import pytest
 
-from app.moves import apply_move, legal_moves
+from app.moves import OBSTACLE, apply_move, legal_moves
 
 # Documented example board (null cells become 0 here).
 EXAMPLE_S = [
@@ -139,3 +139,41 @@ def test_documented_lose_board_has_no_legal_moves() -> None:
         [4, 2, 4, 2],
     ]
     assert legal_moves(board) == []
+
+
+def _row_board(line: list[int]) -> list[list[int]]:
+    board = [[0, 0, 0, 0] for _ in range(4)]
+    board[0] = line
+    return board
+
+
+@pytest.mark.parametrize(
+    ("direction", "before", "after"),
+    [
+        ("left", [OBSTACLE, 0, 2, 4], [OBSTACLE, 2, 4, 0]),
+        ("left", [2, 2, OBSTACLE, 4], [4, 0, OBSTACLE, 4]),
+        ("left", [2, OBSTACLE, 2, 0], [2, OBSTACLE, 2, 0]),
+        ("right", [2, 0, 4, OBSTACLE], [0, 2, 4, OBSTACLE]),
+    ],
+)
+def test_obstacle_packs_each_segment(direction: str, before: list[int], after: list[int]) -> None:
+    board = _row_board(before)
+    applied = apply_move(board, direction)
+    assert applied[0] == after
+    # A direction that leaves the line unchanged is not legal.
+    if before == after:
+        assert applied == board
+        assert direction not in legal_moves(board)
+    else:
+        assert direction in legal_moves(board)
+
+
+def test_obstacle_packs_up_a_column() -> None:
+    board = [
+        [OBSTACLE, 0, 0, 0],
+        [0, 0, 0, 0],
+        [2, 0, 0, 0],
+        [4, 0, 0, 0],
+    ]
+    assert [row[0] for row in apply_move(board, "up")] == [OBSTACLE, 2, 4, 0]
+    assert "up" in legal_moves(board)

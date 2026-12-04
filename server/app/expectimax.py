@@ -240,13 +240,21 @@ def _max_value(
     return value
 
 
+def _number_tile(value: int) -> bool:
+    # Positive tiles only. `if not value` is false for the wall, so log2 must not see it.
+    return value > 0
+
+
 def _has_won(board: Board) -> bool:
-    return any(cell >= _WIN_TILE for row in board for cell in row)
+    return any(cell >= _WIN_TILE for row in board for cell in row if _number_tile(cell))
 
 
 def _evaluate(board: Board) -> float:
     empty = _empty_count(board)
-    max_tile = max(value for row in board for value in row)
+    max_tile = max(
+        (value for row in board for value in row if _number_tile(value)),
+        default=0,
+    )
     score = empty * _EMPTY_WEIGHT
     if max_tile:
         score += math.log2(max_tile) * _MAX_TILE_WEIGHT
@@ -264,12 +272,12 @@ def _smoothness(board: Board) -> float:
     for row in range(_SIZE):
         for col in range(_SIZE):
             value = board[row][col]
-            if not value:
+            if not _number_tile(value):
                 continue
             left = math.log2(value)
-            if col + 1 < _SIZE and board[row][col + 1]:
+            if col + 1 < _SIZE and _number_tile(board[row][col + 1]):
                 penalty -= abs(left - math.log2(board[row][col + 1]))
-            if row + 1 < _SIZE and board[row + 1][col]:
+            if row + 1 < _SIZE and _number_tile(board[row + 1][col]):
                 penalty -= abs(left - math.log2(board[row + 1][col]))
     return penalty * _SMOOTHNESS_WEIGHT
 
@@ -282,7 +290,7 @@ def _monotonicity(board: Board) -> float:
         for col in range(_SIZE - 1):
             left = board[row][col]
             right = board[row][col + 1]
-            if not left or not right:
+            if not _number_tile(left) or not _number_tile(right):
                 continue
             a, b = math.log2(left), math.log2(right)
             if a > b:
@@ -293,7 +301,7 @@ def _monotonicity(board: Board) -> float:
         for row in range(_SIZE - 1):
             upper = board[row][col]
             lower = board[row + 1][col]
-            if not upper or not lower:
+            if not _number_tile(upper) or not _number_tile(lower):
                 continue
             a, b = math.log2(upper), math.log2(lower)
             if a > b:

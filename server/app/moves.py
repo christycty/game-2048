@@ -2,6 +2,8 @@
 
 DIRECTIONS = ("left", "right", "up", "down")
 FALLBACK_ORDER = ("left", "up", "right", "down")
+# Fixed wall. Stays at its index and splits the line; it is not a tile.
+OBSTACLE = -1
 
 
 def legal_moves(board: list[list[int]]) -> list[str]:
@@ -34,6 +36,22 @@ def apply_move(board: list[list[int]], direction: str) -> list[list[int]]:
 
 
 def _slide_line(line: list[int]) -> list[int]:
+    # Each segment packs toward its own start. The wall is written back in place,
+    # so a reverse around this function (right/down) keeps the same index.
+    slid: list[int] = []
+    segment: list[int] = []
+    for value in line:
+        if value == OBSTACLE:
+            slid.extend(_slide_segment(segment))
+            slid.append(OBSTACLE)
+            segment = []
+        else:
+            segment.append(value)
+    slid.extend(_slide_segment(segment))
+    return slid
+
+
+def _slide_segment(line: list[int]) -> list[int]:
     tiles = [value for value in line if value]
     merged: list[int] = []
     index = 0
