@@ -49,6 +49,7 @@ cd client && npm test && npm run lint && npm run build
 | # | Feature | Code | Tests |
 |---|---|---|---|
 | 1 | Initial board with a random number of `2`s | [`createInitialTiles`](client/src/game/game.js) | [`game.test.js`](client/src/game/game.test.js) |
+| — | One fixed obstacle per deal; tiles pack against it and do not cross it | [`createInitialTiles`](client/src/game/game.js), [`moves.py`](server/app/moves.py), [`Board.jsx`](client/src/components/Board.jsx) | [`game.test.js`](client/src/game/game.test.js), [`test_moves.py`](server/tests/test_moves.py), [`Board.test.jsx`](client/src/components/Board.test.jsx) |
 | 2–4 | Move left / right / up / down | [`applyMove`](client/src/game/game.js) (client), [`moves.py`](server/app/moves.py) (server legality) | [`game.test.js`](client/src/game/game.test.js), [`test_moves.py`](server/tests/test_moves.py), including the documented example boards |
 | 5 | Spawn a `2` or `4` after each board-changing move | [`applyMove`](client/src/game/game.js) | [`game.test.js`](client/src/game/game.test.js) |
 | 5 | Endgame: lose when no moves, win at 2048 | [`hasMoves` / `hasWon`](client/src/game/game.js), overlay in [`Board.jsx`](client/src/components/Board.jsx) | [`game.test.js`](client/src/game/game.test.js), [`Board.test.jsx`](client/src/components/Board.test.jsx) |
@@ -60,12 +61,12 @@ Suggested reading order: `client/src/game/game.js` → `server/app/moves.py` →
 
 Where product rules are silent, classic 2048 decides. Where they conflict, the product rules win.
 
-- **Opening deal:** a uniform random count from 1 to 16 of `2`s on distinct random cells. The product asks for a random number; classic 2048 deals two tiles.
+- **Opening deal:** one fixed obstacle on a random cell, then a uniform random count from 1 to 16 of `2`s on the remaining cells. The product asks for a random number; classic 2048 deals two tiles.
 - **Spawn:** one tile on a uniformly random empty cell, a `2` 90% of the time and a `4` 10% of the time. A move that changes nothing spawns nothing and scores nothing.
 - **Merging:** each tile merges at most once per move, and pairs nearest the move direction merge first (`[2,2,2,2]` left → `[4,4,_,_]`).
 - **Win is a hard stop:** the game ends on the move that makes a 2048 tile. There is no "keep playing". If that move also fills the board, the win still counts.
 - **Score:** the sum of merged values (as in classic 2048). Best score lasts for the page session only.
-- **API board format:** `0` stands for an empty cell (some write-ups use `null`). The server accepts only 4×4 boards whose tiles are `0` or powers of two.
+- **API board format:** `0` stands for an empty cell (some write-ups use `null`). A 4×4 board may also contain one `-1`, the fixed obstacle. Shape and rejection rules: [server](docs/agents/server.md).
 - **AI suggestions are advisory.** The player confirms with **Play** or ignores the hint. The server checks every move for legality before returning it. When the LLM fails after retries, the server returns a deterministic legal move marked `source: "fallback"`, and the UI says the AI could not suggest rather than presenting it as advice.
 - **Two AI modes.** The LLM is the primary mode because the coach is framed as an AI model. Expectimax is a depth-limited search that plays noticeably better than a small local model, so it is offered alongside.
 - **Local model only:** Ollama on the host, with no API keys anywhere. A remote provider would be another `LlmClient` implementation.
